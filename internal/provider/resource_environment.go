@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -32,9 +34,12 @@ type environmentResource struct {
 type environmentResourceModel struct {
 	ID          types.String `tfsdk:"id"`
 	ProjectID   types.String `tfsdk:"project_id"`
+	Slug        types.String `tfsdk:"slug"`
 	Name        types.String `tfsdk:"name"`
+	DisplayName types.String `tfsdk:"display_name"`
 	Description types.String `tfsdk:"description"`
 	Labels      types.Map    `tfsdk:"labels"`
+	Etag        types.String `tfsdk:"etag"`
 }
 
 func NewEnvironmentResource() resource.Resource {
@@ -51,21 +56,32 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The unique identifier of the environment.",
+				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the slug is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"project_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The ID of the project this environment belongs to. Changing it replaces the environment.",
+				MarkdownDescription: "The uid of the project this environment belongs to, such as `admiral_project.example.id`. Changing it replaces the environment.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					uidValidator{pattern: projectUIDPattern, noun: "project"},
+				},
+			},
+			"slug": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "The last segment of the environment's name, such as `staging`, unique within the project. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.",
 			},
 			"name": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "The name of the environment, unique within the project. Must be URL-safe: lowercase alphanumeric and hyphens, starting with a letter and ending with an alphanumeric character, 1-63 characters.",
+				Computed:            true,
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{slug}`, such as `projects/payments-api/environments/staging`. It changes when either slug does.",
+			},
+			"display_name": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "A label for people, such as `Staging`. Clients show the slug when it is unset.",
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
@@ -75,6 +91,10 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 				ElementType:         types.StringType,
 				Optional:            true,
 				MarkdownDescription: "Key-value labels for the environment.",
+			},
+			"etag": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Changes whenever the environment does. The provider sends it back on update, rename and delete.",
 			},
 		},
 	}
@@ -106,27 +126,21 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	env := &environmentv1.Environment{
-		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
-	}
-	createReq := &environmentv1.CreateEnvironmentRequest{
-		ProjectId:   plan.ProjectID.ValueString(),
-		Environment: env,
+	labels := expandLabels(ctx, plan.Labels, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	if !plan.Labels.IsNull() {
-		labels := make(map[string]string)
-		resp.Diagnostics.Append(plan.Labels.ElementsAs(ctx, &labels, false)...)
-
-		if resp.Diagnostics.HasError() {
-			return
-		}
-
-		env.Labels = labels
-	}
-
-	result, err := r.client.Environment().CreateEnvironment(ctx, createReq)
+	result, err := r.client.Environment().CreateEnvironment(ctx, &environmentv1.CreateEnvironmentRequest{
+		Parent:        projectName(plan.ProjectID.ValueString()),
+		EnvironmentId: plan.Slug.ValueString(),
+		Environment: &environmentv1.Environment{
+			DisplayName: displayNameValue(plan.DisplayName),
+			Description: plan.Description.ValueString(),
+			Labels:      labels,
+		},
+		RequestId: uuid.NewString(),
+	})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Creating Environment",
@@ -136,7 +150,7 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	r.mapEnvironmentToState(ctx, result.Environment, &plan, &resp.Diagnostics)
+	mapEnvironmentToState(ctx, result.GetEnvironment(), &plan, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -154,7 +168,7 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	result, err := r.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{
-		EnvironmentId: state.ID.ValueString(),
+		Name: environmentNameByUID(state.ID.ValueString()),
 	})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -164,13 +178,13 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 
 		resp.Diagnostics.AddError(
 			"Error Reading Environment",
-			"Could not read environment ID "+state.ID.ValueString()+": "+err.Error(),
+			"Could not read environment "+state.ID.ValueString()+": "+err.Error(),
 		)
 
 		return
 	}
 
-	r.mapEnvironmentToState(ctx, result.Environment, &state, &resp.Diagnostics)
+	mapEnvironmentToState(ctx, result.GetEnvironment(), &state, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -180,44 +194,55 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 }
 
 func (r *environmentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan environmentResourceModel
+	var plan, state environmentResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var state environmentResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// The plan is the whole desired state, so every mutable field goes in
-	// the mask: a description or labels removed from the configuration is
-	// cleared on the server rather than left as it was.
-	env := &environmentv1.Environment{
-		Id:          state.ID.ValueString(),
-		ProjectId:   state.ProjectID.ValueString(),
-		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
-	}
+	name := environmentNameByUID(state.ID.ValueString())
+	etag := state.Etag.ValueString()
 
-	if !plan.Labels.IsNull() {
-		labels := make(map[string]string)
-		resp.Diagnostics.Append(plan.Labels.ElementsAs(ctx, &labels, false)...)
+	// A slug change renames in place, so the uid, what the environment runs
+	// and its change sets survive it.
+	if !plan.Slug.Equal(state.Slug) {
+		renamed, err := r.client.Environment().RenameEnvironment(ctx, &environmentv1.RenameEnvironmentRequest{
+			Name:          name,
+			EnvironmentId: plan.Slug.ValueString(),
+			Etag:          etag,
+		})
+		if err != nil {
+			resp.Diagnostics.AddError(
+				"Error Renaming Environment",
+				"Could not rename environment "+state.Slug.ValueString()+" to "+plan.Slug.ValueString()+": "+err.Error(),
+			)
 
-		if resp.Diagnostics.HasError() {
 			return
 		}
 
-		env.Labels = labels
+		etag = renamed.GetEnvironment().GetEtag()
 	}
 
+	labels := expandLabels(ctx, plan.Labels, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The plan is the whole desired state, so every field the provider
+	// manages goes in the mask: a field removed from the configuration is
+	// cleared on the server rather than left as it was. Agents, approval and
+	// tracking are not in it, so they are left alone.
 	result, err := r.client.Environment().UpdateEnvironment(ctx, &environmentv1.UpdateEnvironmentRequest{
-		Environment: env,
-		UpdateMask:  &fieldmaskpb.FieldMask{Paths: []string{"name", "description", "labels"}},
+		Environment: &environmentv1.Environment{
+			Name:        name,
+			DisplayName: displayNameValue(plan.DisplayName),
+			Description: plan.Description.ValueString(),
+			Labels:      labels,
+			Etag:        etag,
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"display_name", "description", "labels"}},
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -228,7 +253,7 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	r.mapEnvironmentToState(ctx, result.Environment, &plan, &resp.Diagnostics)
+	mapEnvironmentToState(ctx, result.GetEnvironment(), &plan, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -246,7 +271,8 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	_, err := r.client.Environment().DeleteEnvironment(ctx, &environmentv1.DeleteEnvironmentRequest{
-		EnvironmentId: state.ID.ValueString(),
+		Name: environmentNameByUID(state.ID.ValueString()),
+		Etag: state.Etag.ValueString(),
 	})
 	if err != nil && status.Code(err) != codes.NotFound {
 		resp.Diagnostics.AddError(
@@ -258,15 +284,35 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
+// ImportState takes a uid or a name, and stores the uid.
 func (r *environmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	name, err := environmentImportName(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
+	}
+
+	result, err := r.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error Importing Environment",
+			"Could not read environment "+name+": "+err.Error(),
+		)
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetEnvironment().GetUid())...)
 }
 
-func (r *environmentResource) mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentResourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(env.Id)
-	model.ProjectID = types.StringValue(env.ProjectId)
-	model.Name = types.StringValue(env.Name)
+func mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentResourceModel, diags *diag.Diagnostics) {
+	model.ID = types.StringValue(env.GetUid())
+	model.ProjectID = types.StringValue(env.GetProjectId())
+	model.Name = types.StringValue(env.GetName())
+	model.Slug = types.StringValue(slugOf(env.GetName()))
+	model.Etag = types.StringValue(env.GetEtag())
 
-	model.Description = flattenDescription(env.Description, model.Description)
-	model.Labels = flattenLabels(ctx, env.Labels, model.Labels, diags)
+	model.DisplayName = flattenString(env.GetDisplayName(), model.DisplayName)
+	model.Description = flattenString(env.GetDescription(), model.Description)
+	model.Labels = flattenLabels(ctx, env.GetLabels(), model.Labels, diags)
 }

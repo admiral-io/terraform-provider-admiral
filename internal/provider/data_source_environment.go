@@ -3,12 +3,10 @@ package provider
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"go.admiral.io/sdk/client"
@@ -27,7 +25,9 @@ type environmentDataSource struct {
 type environmentDataSourceModel struct {
 	ID          types.String `tfsdk:"id"`
 	ProjectID   types.String `tfsdk:"project_id"`
+	Slug        types.String `tfsdk:"slug"`
 	Name        types.String `tfsdk:"name"`
+	DisplayName types.String `tfsdk:"display_name"`
 	Description types.String `tfsdk:"description"`
 	Labels      types.Map    `tfsdk:"labels"`
 }
@@ -42,22 +42,30 @@ func (d *environmentDataSource) Metadata(_ context.Context, req datasource.Metad
 
 func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to read an Admiral environment, either by `id` or by `project_id` and `name`.",
+		MarkdownDescription: "Use this data source to read an Admiral environment, either by `id` or by `project_id` and `slug`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The unique identifier of the environment. Either `id`, or both `project_id` and `name`, must be specified.",
+				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `slug`, must be specified.",
 			},
 			"project_id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The ID of the project the environment belongs to. Required with `name`; names are only unique within a project.",
+				MarkdownDescription: "The uid of the project the environment belongs to. Required with `slug`; slugs are only unique within a project.",
 			},
-			"name": schema.StringAttribute{
+			"slug": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The name of the environment. Requires `project_id`.",
+				MarkdownDescription: "The last segment of the environment's name, such as `staging`. Requires `project_id`.",
+			},
+			"name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{slug}`.",
+			},
+			"display_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "A label for people, such as `Staging`.",
 			},
 			"description": schema.StringAttribute{
 				Computed:            true,
@@ -98,98 +106,30 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
-	hasID := known(config.ID)
-	hasProject := known(config.ProjectID)
-	hasName := known(config.Name)
-
-	switch {
-	case hasID && (hasProject || hasName):
-		resp.Diagnostics.AddError(
-			"Conflicting Attributes",
-			"Specify either `id`, or `project_id` and `name`, not both.",
-		)
-
+	name, ok := environmentLookupName(config.ID, config.ProjectID, config.Slug, &resp.Diagnostics)
+	if !ok {
 		return
-	case !hasID && (!hasProject || !hasName):
+	}
+
+	result, err := d.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+	if err != nil {
 		resp.Diagnostics.AddError(
-			"Missing Attribute",
-			"Specify either `id`, or both `project_id` and `name`.",
+			"Error Reading Environment",
+			"Could not read environment "+name+": "+err.Error(),
 		)
 
 		return
 	}
 
-	var env *environmentv1.Environment
+	env := result.GetEnvironment()
 
-	if hasID {
-		result, err := d.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{
-			EnvironmentId: config.ID.ValueString(),
-		})
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Reading Environment",
-				"Could not read environment ID "+config.ID.ValueString()+": "+err.Error(),
-			)
-
-			return
-		}
-
-		env = result.Environment
-	} else {
-		projectID := config.ProjectID.ValueString()
-		name := config.Name.ValueString()
-
-		byName, err := filterEq("name", name)
-		if err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid Environment Name", err.Error())
-			return
-		}
-
-		// Names are unique within a project, so with both predicates a
-		// second match should not happen; it is still reported rather than
-		// silently picking one.
-		result, err := d.client.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{
-			ProjectId: &projectID,
-			Filter:    byName,
-			PageSize:  2,
-		})
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Reading Environment",
-				"Could not find environment "+name+" in project "+projectID+": "+err.Error(),
-			)
-
-			return
-		}
-
-		switch len(result.Environments) {
-		case 0:
-			resp.Diagnostics.AddError(
-				"Environment Not Found",
-				"No environment named "+name+" in project "+projectID+".",
-			)
-
-			return
-		case 1:
-			env = result.Environments[0]
-		default:
-			ids := make([]string, 0, len(result.Environments))
-			for _, e := range result.Environments {
-				ids = append(ids, e.Id)
-			}
-
-			resp.Diagnostics.AddAttributeError(
-				path.Root("name"),
-				"Ambiguous Environment Name",
-				fmt.Sprintf("More than one environment is named %q in project %s. Set `id` instead; candidates: %s.", name, projectID, strings.Join(ids, ", ")),
-			)
-
-			return
-		}
-	}
-
-	d.mapEnvironmentToState(ctx, env, &config, &resp.Diagnostics)
+	config.ID = types.StringValue(env.GetUid())
+	config.ProjectID = types.StringValue(env.GetProjectId())
+	config.Name = types.StringValue(env.GetName())
+	config.Slug = types.StringValue(slugOf(env.GetName()))
+	config.DisplayName = flattenString(env.GetDisplayName(), types.StringNull())
+	config.Description = flattenString(env.GetDescription(), types.StringNull())
+	config.Labels = flattenLabels(ctx, env.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -198,23 +138,22 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
 
-func (d *environmentDataSource) mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentDataSourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(env.Id)
-	model.ProjectID = types.StringValue(env.ProjectId)
-	model.Name = types.StringValue(env.Name)
+// environmentLookupName names the environment a data source reads: by uid
+// under any project, or by slug under the project's uid.
+func environmentLookupName(id, projectID, slug types.String, diags *diag.Diagnostics) (string, bool) {
+	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
+	hasID, hasProject, hasSlug := known(id), known(projectID), known(slug)
 
-	if env.Description != "" {
-		model.Description = types.StringValue(env.Description)
-	} else {
-		model.Description = types.StringNull()
-	}
-
-	if len(env.Labels) > 0 {
-		labelsMap, d := types.MapValueFrom(ctx, types.StringType, env.Labels)
-		diags.Append(d...)
-
-		model.Labels = labelsMap
-	} else {
-		model.Labels = types.MapNull(types.StringType)
+	switch {
+	case hasID && (hasProject || hasSlug):
+		diags.AddError("Conflicting Attributes", "Specify either `id`, or `project_id` and `slug`, not both.")
+		return "", false
+	case hasID:
+		return environmentNameByUID(id.ValueString()), true
+	case hasProject && hasSlug:
+		return environmentName(projectID.ValueString(), slug.ValueString()), true
+	default:
+		diags.AddError("Missing Attribute", "Specify either `id`, or both `project_id` and `slug`.")
+		return "", false
 	}
 }

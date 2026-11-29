@@ -1,10 +1,10 @@
 resource "admiral_project" "example" {
-  name = "my-project"
+  slug = "my-project"
 }
 
 resource "admiral_environment" "production" {
   project_id  = admiral_project.example.id
-  name        = "production"
+  slug        = "production"
   description = "Customer-facing environment"
 
   labels = {

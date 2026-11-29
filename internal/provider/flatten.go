@@ -7,16 +7,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// The API does not distinguish an absent description or label map from an
+// The API does not distinguish an absent string or label map from an
 // empty one, but Terraform does: `description = ""` and `labels = {}` plan a
 // known empty value, and the applied state must match the plan exactly. An
 // empty server value therefore keeps the empty shape when the prior value
 // (plan on create/update, state on read) already had it, and is null
 // otherwise so an omitted attribute stays omitted.
 
-func flattenDescription(description string, prior types.String) types.String {
-	if description != "" {
-		return types.StringValue(description)
+func flattenString(value string, prior types.String) types.String {
+	if value != "" {
+		return types.StringValue(value)
 	}
 
 	if !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() == "" {
@@ -39,4 +39,15 @@ func flattenLabels(ctx context.Context, labels map[string]string, prior types.Ma
 	}
 
 	return types.MapNull(types.StringType)
+}
+
+func expandLabels(ctx context.Context, labels types.Map, diags *diag.Diagnostics) map[string]string {
+	if labels.IsNull() || labels.IsUnknown() {
+		return nil
+	}
+
+	out := make(map[string]string)
+	diags.Append(labels.ElementsAs(ctx, &out, false)...)
+
+	return out
 }

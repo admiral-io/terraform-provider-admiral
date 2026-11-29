@@ -1,9 +1,9 @@
-# Look up a project by name
+# Look up a project by slug
 data "admiral_project" "example" {
-  name = "my-project"
+  slug = "my-project"
 }
 
-# Look up a project by ID
+# Look up a project by uid
 data "admiral_project" "by_id" {
-  id = "550e8400-e29b-41d4-a716-446655440000"
+  id = "prj-3k9x2m7qpl0a"
 }

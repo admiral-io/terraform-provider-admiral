@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -31,9 +32,12 @@ type projectResource struct {
 
 type projectResourceModel struct {
 	ID          types.String `tfsdk:"id"`
+	Slug        types.String `tfsdk:"slug"`
 	Name        types.String `tfsdk:"name"`
+	DisplayName types.String `tfsdk:"display_name"`
 	Description types.String `tfsdk:"description"`
 	Labels      types.Map    `tfsdk:"labels"`
+	Etag        types.String `tfsdk:"etag"`
 }
 
 func NewProjectResource() resource.Resource {
@@ -50,14 +54,25 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The unique identifier of the project.",
+				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the slug is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"name": schema.StringAttribute{
+			"slug": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The name of the project. Must be URL-safe: lowercase alphanumeric and hyphens, 1-63 characters.",
+				MarkdownDescription: "The last segment of the project's name, such as `payments-api`. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.",
+			},
+			"name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The project's resource name, `projects/{slug}`, such as `projects/payments-api`.",
+				PlanModifiers: []planmodifier.String{
+					nameFollowsSlug{},
+				},
+			},
+			"display_name": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "A label for people, such as `Payments API`. Clients show the slug when it is unset.",
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
@@ -67,6 +82,10 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				ElementType:         types.StringType,
 				Optional:            true,
 				MarkdownDescription: "Key-value labels for the project.",
+			},
+			"etag": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Changes whenever the project does. The provider sends it back on update, rename and delete.",
 			},
 		},
 	}
@@ -98,26 +117,20 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	// Build request
-	project := &projectv1.Project{
-		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
-	}
-	createReq := &projectv1.CreateProjectRequest{Project: project}
-
-	if !plan.Labels.IsNull() {
-		labels := make(map[string]string)
-		resp.Diagnostics.Append(plan.Labels.ElementsAs(ctx, &labels, false)...)
-
-		if resp.Diagnostics.HasError() {
-			return
-		}
-
-		project.Labels = labels
+	labels := expandLabels(ctx, plan.Labels, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	// Call API
-	result, err := r.client.Project().CreateProject(ctx, createReq)
+	result, err := r.client.Project().CreateProject(ctx, &projectv1.CreateProjectRequest{
+		ProjectId: plan.Slug.ValueString(),
+		Project: &projectv1.Project{
+			DisplayName: displayNameValue(plan.DisplayName),
+			Description: plan.Description.ValueString(),
+			Labels:      labels,
+		},
+		RequestId: uuid.NewString(),
+	})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Creating Project",
@@ -127,8 +140,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	// Map response to state
-	r.mapProjectToState(ctx, result.Project, &plan, &resp.Diagnostics)
+	mapProjectToState(ctx, result.GetProject(), &plan, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -146,7 +158,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	result, err := r.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{
-		ProjectId: state.ID.ValueString(),
+		Name: projectName(state.ID.ValueString()),
 	})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -156,13 +168,13 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 		resp.Diagnostics.AddError(
 			"Error Reading Project",
-			"Could not read project ID "+state.ID.ValueString()+": "+err.Error(),
+			"Could not read project "+state.ID.ValueString()+": "+err.Error(),
 		)
 
 		return
 	}
 
-	r.mapProjectToState(ctx, result.Project, &state, &resp.Diagnostics)
+	mapProjectToState(ctx, result.GetProject(), &state, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -172,43 +184,54 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 }
 
 func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan projectResourceModel
+	var plan, state projectResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var state projectResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// The plan is the whole desired state, so every mutable field goes in
-	// the mask: a description or labels removed from the configuration is
-	// cleared on the server rather than left as it was.
-	project := &projectv1.Project{
-		Id:          state.ID.ValueString(),
-		Name:        plan.Name.ValueString(),
-		Description: plan.Description.ValueString(),
-	}
+	name := projectName(state.ID.ValueString())
+	etag := state.Etag.ValueString()
 
-	if !plan.Labels.IsNull() {
-		labels := make(map[string]string)
-		resp.Diagnostics.Append(plan.Labels.ElementsAs(ctx, &labels, false)...)
+	// A slug change renames in place, so the uid and the project's
+	// environments survive it.
+	if !plan.Slug.Equal(state.Slug) {
+		renamed, err := r.client.Project().RenameProject(ctx, &projectv1.RenameProjectRequest{
+			Name:      name,
+			ProjectId: plan.Slug.ValueString(),
+			Etag:      etag,
+		})
+		if err != nil {
+			resp.Diagnostics.AddError(
+				"Error Renaming Project",
+				"Could not rename project "+state.Slug.ValueString()+" to "+plan.Slug.ValueString()+": "+err.Error(),
+			)
 
-		if resp.Diagnostics.HasError() {
 			return
 		}
 
-		project.Labels = labels
+		etag = renamed.GetProject().GetEtag()
 	}
 
+	labels := expandLabels(ctx, plan.Labels, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The plan is the whole desired state, so every mutable field goes in
+	// the mask: a field removed from the configuration is cleared on the
+	// server rather than left as it was.
 	result, err := r.client.Project().UpdateProject(ctx, &projectv1.UpdateProjectRequest{
-		Project:    project,
-		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name", "description", "labels"}},
+		Project: &projectv1.Project{
+			Name:        name,
+			DisplayName: displayNameValue(plan.DisplayName),
+			Description: plan.Description.ValueString(),
+			Labels:      labels,
+			Etag:        etag,
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"display_name", "description", "labels"}},
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -219,7 +242,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	r.mapProjectToState(ctx, result.Project, &plan, &resp.Diagnostics)
+	mapProjectToState(ctx, result.GetProject(), &plan, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -237,7 +260,8 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	_, err := r.client.Project().DeleteProject(ctx, &projectv1.DeleteProjectRequest{
-		ProjectId: state.ID.ValueString(),
+		Name: projectName(state.ID.ValueString()),
+		Etag: state.Etag.ValueString(),
 	})
 	if err != nil && status.Code(err) != codes.NotFound {
 		resp.Diagnostics.AddError(
@@ -249,14 +273,34 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 }
 
+// ImportState takes a uid, a name or a slug, and stores the uid.
 func (r *projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	name, err := projectImportName(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
+	}
+
+	result, err := r.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error Importing Project",
+			"Could not read project "+name+": "+err.Error(),
+		)
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetProject().GetUid())...)
 }
 
-func (r *projectResource) mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectResourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(project.Id)
-	model.Name = types.StringValue(project.Name)
+func mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectResourceModel, diags *diag.Diagnostics) {
+	model.ID = types.StringValue(project.GetUid())
+	model.Name = types.StringValue(project.GetName())
+	model.Slug = types.StringValue(slugOf(project.GetName()))
+	model.Etag = types.StringValue(project.GetEtag())
 
-	model.Description = flattenDescription(project.Description, model.Description)
-	model.Labels = flattenLabels(ctx, project.Labels, model.Labels, diags)
+	model.DisplayName = flattenString(project.GetDisplayName(), model.DisplayName)
+	model.Description = flattenString(project.GetDescription(), model.Description)
+	model.Labels = flattenLabels(ctx, project.GetLabels(), model.Labels, diags)
 }

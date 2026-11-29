@@ -3,24 +3,24 @@
 page_title: "admiral_project Data Source - admiral"
 subcategory: ""
 description: |-
-  Use this data source to read an Admiral project.
+  Use this data source to read an Admiral project, by id or by slug.
 ---
 
 # admiral_project (Data Source)
 
-Use this data source to read an Admiral project.
+Use this data source to read an Admiral project, by `id` or by `slug`.
 
 ## Example Usage
 
 ```terraform
-# Look up a project by name
+# Look up a project by slug
 data "admiral_project" "example" {
-  name = "my-project"
+  slug = "my-project"
 }
 
-# Look up a project by ID
+# Look up a project by uid
 data "admiral_project" "by_id" {
-  id = "550e8400-e29b-41d4-a716-446655440000"
+  id = "prj-3k9x2m7qpl0a"
 }
 ```
 
@@ -29,10 +29,12 @@ data "admiral_project" "by_id" {
 
 ### Optional
 
-- `id` (String) The unique identifier of the project. Exactly one of `id` or `name` must be specified.
-- `name` (String) The name of the project. Exactly one of `id` or `name` must be specified.
+- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `slug` must be specified.
+- `slug` (String) The last segment of the project's name, such as `payments-api`. Exactly one of `id` or `slug` must be specified.
 
 ### Read-Only
 
 - `description` (String) A description of the project.
+- `display_name` (String) A label for people, such as `Payments API`.
 - `labels` (Map of String) Key-value labels for the project.
+- `name` (String) The project's resource name, `projects/{slug}`.

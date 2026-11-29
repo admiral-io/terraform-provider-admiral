@@ -30,8 +30,8 @@ func TestFlattenDescription(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := flattenDescription(tt.value, tt.prior); !got.Equal(tt.want) {
-				t.Fatalf("flattenDescription(%q, %v) = %v, want %v", tt.value, tt.prior, got, tt.want)
+			if got := flattenString(tt.value, tt.prior); !got.Equal(tt.want) {
+				t.Fatalf("flattenString(%q, %v) = %v, want %v", tt.value, tt.prior, got, tt.want)
 			}
 		})
 	}

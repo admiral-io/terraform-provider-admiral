@@ -1,21 +1,31 @@
 package provider
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-func TestAccProjectDataSource_byName(t *testing.T) {
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+func TestAccProjectDataSource_bySlug(t *testing.T) {
+	env := newTestEnv(t)
+
+	env.run(t, resource.TestCase{
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProjectDataSourceConfigByName("test-ds-name"),
+				Config: env.config(`
+resource "admiral_project" "test" {
+  slug         = "test-ds-slug"
+  display_name = "Looked Up"
+}
+
+data "admiral_project" "test" {
+  slug = admiral_project.test.slug
+}
+`),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrSet("data.admiral_project.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_project.test", "name", "test-ds-name"),
+					resource.TestCheckResourceAttrPair("data.admiral_project.test", "id", "admiral_project.test", "id"),
+					resource.TestCheckResourceAttr("data.admiral_project.test", "name", "projects/test-ds-slug"),
+					resource.TestCheckResourceAttr("data.admiral_project.test", "display_name", "Looked Up"),
 				),
 			},
 		},
@@ -23,40 +33,26 @@ func TestAccProjectDataSource_byName(t *testing.T) {
 }
 
 func TestAccProjectDataSource_byID(t *testing.T) {
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+	env := newTestEnv(t)
+
+	env.run(t, resource.TestCase{
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProjectDataSourceConfigByID("test-ds-id"),
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrSet("data.admiral_project.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_project.test", "name", "test-ds-id"),
-				),
-			},
-		},
-	})
-}
-
-func testAccProjectDataSourceConfigByName(name string) string {
-	return fmt.Sprintf(`
+				Config: env.config(`
 resource "admiral_project" "test" {
-  name = %[1]q
-}
-
-data "admiral_project" "test" {
-  name = admiral_project.test.name
-}
-`, name)
-}
-
-func testAccProjectDataSourceConfigByID(name string) string {
-	return fmt.Sprintf(`
-resource "admiral_project" "test" {
-  name = %[1]q
+  slug = "test-ds-id"
 }
 
 data "admiral_project" "test" {
   id = admiral_project.test.id
 }
-`, name)
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair("data.admiral_project.test", "id", "admiral_project.test", "id"),
+					resource.TestCheckResourceAttr("data.admiral_project.test", "slug", "test-ds-id"),
+					resource.TestCheckResourceAttr("data.admiral_project.test", "name", "projects/test-ds-id"),
+				),
+			},
+		},
+	})
 }
