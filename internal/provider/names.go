@@ -19,21 +19,16 @@ var (
 	environmentUIDPattern = regexp.MustCompile(`^env-[0-9a-z]+$`)
 )
 
-func projectName(projectRef string) string {
+func projectResourceName(projectRef string) string {
 	return "projects/" + projectRef
 }
 
-func environmentNameByUID(uid string) string {
+func environmentResourceNameByUID(uid string) string {
 	return "projects/-/environments/" + uid
 }
 
-func environmentName(projectRef, environmentRef string) string {
+func environmentResourceName(projectRef, environmentRef string) string {
 	return "projects/" + projectRef + "/environments/" + environmentRef
-}
-
-// shortName returns the last segment of a resource name.
-func shortName(name string) string {
-	return name[strings.LastIndex(name, "/")+1:]
 }
 
 // projectImportName reads an import id as a project uid, a project name or
@@ -49,7 +44,7 @@ func projectImportName(id string) (string, error) {
 	case id == "" || strings.Contains(id, "/"):
 		return "", fmt.Errorf("%q is not a project uid or name", id)
 	default:
-		return projectName(id), nil
+		return projectResourceName(id), nil
 	}
 }
 
@@ -58,7 +53,7 @@ func projectImportName(id string) (string, error) {
 // project.
 func environmentImportName(id string) (string, error) {
 	if environmentUIDPattern.MatchString(id) {
-		return environmentNameByUID(id), nil
+		return environmentResourceNameByUID(id), nil
 	}
 
 	parts := strings.Split(id, "/")

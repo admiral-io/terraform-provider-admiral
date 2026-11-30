@@ -64,19 +64,6 @@ func TestEnvironmentImportName(t *testing.T) {
 	}
 }
 
-func TestShortName(t *testing.T) {
-	t.Parallel()
-
-	for name, want := range map[string]string{
-		"projects/payments-api":                  "payments-api",
-		"projects/payments-api/environments/dev": "dev",
-	} {
-		if got := shortName(name); got != want {
-			t.Fatalf("shortName(%q) = %q, want %q", name, got, want)
-		}
-	}
-}
-
 func TestEnvironmentLookupName(t *testing.T) {
 	t.Parallel()
 

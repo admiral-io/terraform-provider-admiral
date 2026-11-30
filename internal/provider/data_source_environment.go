@@ -111,7 +111,7 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	result, err := d.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+	result, err := d.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: name})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Environment",
@@ -125,8 +125,8 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	config.ID = types.StringValue(env.GetUid())
 	config.ProjectID = types.StringValue(env.GetProjectId())
-	config.ResourceName = types.StringValue(env.GetName())
-	config.Name = types.StringValue(shortName(env.GetName()))
+	config.ResourceName = types.StringValue(env.GetResourceName())
+	config.Name = types.StringValue(env.GetName())
 	config.DisplayName = flattenString(env.GetDisplayName(), types.StringNull())
 	config.Description = flattenString(env.GetDescription(), types.StringNull())
 	config.Labels = flattenLabels(ctx, env.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
@@ -149,9 +149,9 @@ func environmentLookupName(id, projectID, name types.String, diags *diag.Diagnos
 		diags.AddError("Conflicting Attributes", "Specify either `id`, or `project_id` and `name`, not both.")
 		return "", false
 	case hasID:
-		return environmentNameByUID(id.ValueString()), true
+		return environmentResourceNameByUID(id.ValueString()), true
 	case hasProject && hasName:
-		return environmentName(projectID.ValueString(), name.ValueString()), true
+		return environmentResourceName(projectID.ValueString(), name.ValueString()), true
 	default:
 		diags.AddError("Missing Attribute", "Specify either `id`, or both `project_id` and `name`.")
 		return "", false

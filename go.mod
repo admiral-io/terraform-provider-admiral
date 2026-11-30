@@ -7,11 +7,11 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
-	go.admiral.io/sdk v1.67.0
+	go.admiral.io/sdk v1.68.0
 )
 
 require (
-	buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261128171743-c8d25fe08a78.2 // indirect
+	buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261130013651-f68752a8b02b.2 // indirect
 	cel.dev/cel-go v0.32.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	dario.cat/mergo v1.0.2 // indirect

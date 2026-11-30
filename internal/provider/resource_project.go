@@ -123,8 +123,8 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	result, err := r.client.Project().CreateProject(ctx, &projectv1.CreateProjectRequest{
-		ProjectId: plan.Name.ValueString(),
 		Project: &projectv1.Project{
+			Name:        plan.Name.ValueString(),
 			DisplayName: displayNameValue(plan.DisplayName),
 			Description: plan.Description.ValueString(),
 			Labels:      labels,
@@ -158,7 +158,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	result, err := r.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{
-		Name: projectName(state.ID.ValueString()),
+		ResourceName: projectResourceName(state.ID.ValueString()),
 	})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -192,16 +192,16 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	name := projectName(state.ID.ValueString())
+	resourceName := projectResourceName(state.ID.ValueString())
 	etag := state.Etag.ValueString()
 
 	// A name change renames in place, so the uid and the project's
 	// environments survive it.
 	if !plan.Name.Equal(state.Name) {
 		renamed, err := r.client.Project().RenameProject(ctx, &projectv1.RenameProjectRequest{
-			Name:      name,
-			ProjectId: plan.Name.ValueString(),
-			Etag:      etag,
+			ResourceName: resourceName,
+			NewName:      plan.Name.ValueString(),
+			Etag:         etag,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError(
@@ -225,11 +225,11 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	// server rather than left as it was.
 	result, err := r.client.Project().UpdateProject(ctx, &projectv1.UpdateProjectRequest{
 		Project: &projectv1.Project{
-			Name:        name,
-			DisplayName: displayNameValue(plan.DisplayName),
-			Description: plan.Description.ValueString(),
-			Labels:      labels,
-			Etag:        etag,
+			ResourceName: resourceName,
+			DisplayName:  displayNameValue(plan.DisplayName),
+			Description:  plan.Description.ValueString(),
+			Labels:       labels,
+			Etag:         etag,
 		},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"display_name", "description", "labels"}},
 	})
@@ -260,8 +260,8 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	_, err := r.client.Project().DeleteProject(ctx, &projectv1.DeleteProjectRequest{
-		Name: projectName(state.ID.ValueString()),
-		Etag: state.Etag.ValueString(),
+		ResourceName: projectResourceName(state.ID.ValueString()),
+		Etag:         state.Etag.ValueString(),
 	})
 	if err != nil && status.Code(err) != codes.NotFound {
 		resp.Diagnostics.AddError(
@@ -281,7 +281,7 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 		return
 	}
 
-	result, err := r.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+	result, err := r.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Importing Project",
@@ -296,8 +296,8 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 
 func mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectResourceModel, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(project.GetUid())
-	model.ResourceName = types.StringValue(project.GetName())
-	model.Name = types.StringValue(shortName(project.GetName()))
+	model.ResourceName = types.StringValue(project.GetResourceName())
+	model.Name = types.StringValue(project.GetName())
 	model.Etag = types.StringValue(project.GetEtag())
 
 	model.DisplayName = flattenString(project.GetDisplayName(), model.DisplayName)

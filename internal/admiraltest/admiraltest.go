@@ -173,7 +173,7 @@ func (s *Server) projectBySegment(seg string) *projectv1.Project {
 	}
 
 	for _, p := range s.projects {
-		if p.GetName() == "projects/"+seg {
+		if p.GetResourceName() == "projects/"+seg {
 			return p
 		}
 	}

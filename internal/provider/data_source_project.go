@@ -105,7 +105,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	result, err := d.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+	result, err := d.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Project",
@@ -118,8 +118,8 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	project := result.GetProject()
 
 	config.ID = types.StringValue(project.GetUid())
-	config.ResourceName = types.StringValue(project.GetName())
-	config.Name = types.StringValue(shortName(project.GetName()))
+	config.ResourceName = types.StringValue(project.GetResourceName())
+	config.Name = types.StringValue(project.GetName())
 	config.DisplayName = flattenString(project.GetDisplayName(), types.StringNull())
 	config.Description = flattenString(project.GetDescription(), types.StringNull())
 	config.Labels = flattenLabels(ctx, project.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
@@ -143,9 +143,9 @@ func projectLookupName(id, name types.String, diags *diag.Diagnostics) (string, 
 		diags.AddError("Conflicting Attributes", "Only one of `id` or `name` may be specified, not both.")
 		return "", false
 	case hasID:
-		return projectName(id.ValueString()), true
+		return projectResourceName(id.ValueString()), true
 	case hasName:
-		return projectName(name.ValueString()), true
+		return projectResourceName(name.ValueString()), true
 	default:
 		diags.AddError("Missing Attribute", "Exactly one of `id` or `name` must be specified.")
 		return "", false

@@ -126,8 +126,8 @@ func TestAccProjectResource_renameCallsRename(t *testing.T) {
 					}
 
 					req := calls[0]
-					if req.GetName() != "projects/"+uid || req.GetProjectId() != "after" || req.GetEtag() == "" {
-						return fmt.Errorf("RenameProject got name=%q project_id=%q etag=%q, want projects/%s, after and an etag", req.GetName(), req.GetProjectId(), req.GetEtag(), uid)
+					if req.GetResourceName() != "projects/"+uid || req.GetNewName() != "after" || req.GetEtag() == "" {
+						return fmt.Errorf("RenameProject got resource_name=%q new_name=%q etag=%q, want projects/%s, after and an etag", req.GetResourceName(), req.GetNewName(), req.GetEtag(), uid)
 					}
 
 					return nil
@@ -152,8 +152,8 @@ func TestAccProjectResource_createSendsRequestID(t *testing.T) {
 					}
 
 					req := calls[0]
-					if req.GetProjectId() != "test-project-request-id" {
-						return fmt.Errorf("CreateProject project_id = %q", req.GetProjectId())
+					if req.GetProject().GetName() != "test-project-request-id" {
+						return fmt.Errorf("CreateProject project.name = %q", req.GetProject().GetName())
 					}
 
 					if _, err := uuid.Parse(req.GetRequestId()); err != nil {
@@ -196,8 +196,8 @@ func TestAccProjectResource_sendsLastReadEtag(t *testing.T) {
 					}
 
 					req := calls[len(calls)-1]
-					if req.GetProject().GetName() != "projects/"+uid {
-						return fmt.Errorf("UpdateProject name = %q, want projects/%s", req.GetProject().GetName(), uid)
+					if req.GetProject().GetResourceName() != "projects/"+uid {
+						return fmt.Errorf("UpdateProject resource_name = %q, want projects/%s", req.GetProject().GetResourceName(), uid)
 					}
 
 					if req.GetProject().GetEtag() != outOfBand {
@@ -215,8 +215,8 @@ func TestAccProjectResource_sendsLastReadEtag(t *testing.T) {
 			}
 
 			req := calls[0]
-			if req.GetName() != "projects/"+uid || req.GetEtag() == "" {
-				return fmt.Errorf("DeleteProject got name=%q etag=%q, want projects/%s and an etag", req.GetName(), req.GetEtag(), uid)
+			if req.GetResourceName() != "projects/"+uid || req.GetEtag() == "" {
+				return fmt.Errorf("DeleteProject got resource_name=%q etag=%q, want projects/%s and an etag", req.GetResourceName(), req.GetEtag(), uid)
 			}
 
 			return nil

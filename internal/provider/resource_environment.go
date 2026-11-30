@@ -132,9 +132,9 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	result, err := r.client.Environment().CreateEnvironment(ctx, &environmentv1.CreateEnvironmentRequest{
-		Parent:        projectName(plan.ProjectID.ValueString()),
-		EnvironmentId: plan.Name.ValueString(),
+		Parent: projectResourceName(plan.ProjectID.ValueString()),
 		Environment: &environmentv1.Environment{
+			Name:        plan.Name.ValueString(),
 			DisplayName: displayNameValue(plan.DisplayName),
 			Description: plan.Description.ValueString(),
 			Labels:      labels,
@@ -168,7 +168,7 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	result, err := r.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{
-		Name: environmentNameByUID(state.ID.ValueString()),
+		ResourceName: environmentResourceNameByUID(state.ID.ValueString()),
 	})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -202,16 +202,16 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	name := environmentNameByUID(state.ID.ValueString())
+	resourceName := environmentResourceNameByUID(state.ID.ValueString())
 	etag := state.Etag.ValueString()
 
 	// A name change renames in place, so the uid, what the environment runs
 	// and its change sets survive it.
 	if !plan.Name.Equal(state.Name) {
 		renamed, err := r.client.Environment().RenameEnvironment(ctx, &environmentv1.RenameEnvironmentRequest{
-			Name:          name,
-			EnvironmentId: plan.Name.ValueString(),
-			Etag:          etag,
+			ResourceName: resourceName,
+			NewName:      plan.Name.ValueString(),
+			Etag:         etag,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError(
@@ -236,11 +236,11 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 	// tracking are not in it, so they are left alone.
 	result, err := r.client.Environment().UpdateEnvironment(ctx, &environmentv1.UpdateEnvironmentRequest{
 		Environment: &environmentv1.Environment{
-			Name:        name,
-			DisplayName: displayNameValue(plan.DisplayName),
-			Description: plan.Description.ValueString(),
-			Labels:      labels,
-			Etag:        etag,
+			ResourceName: resourceName,
+			DisplayName:  displayNameValue(plan.DisplayName),
+			Description:  plan.Description.ValueString(),
+			Labels:       labels,
+			Etag:         etag,
 		},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"display_name", "description", "labels"}},
 	})
@@ -271,8 +271,8 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	_, err := r.client.Environment().DeleteEnvironment(ctx, &environmentv1.DeleteEnvironmentRequest{
-		Name: environmentNameByUID(state.ID.ValueString()),
-		Etag: state.Etag.ValueString(),
+		ResourceName: environmentResourceNameByUID(state.ID.ValueString()),
+		Etag:         state.Etag.ValueString(),
 	})
 	if err != nil && status.Code(err) != codes.NotFound {
 		resp.Diagnostics.AddError(
@@ -292,7 +292,7 @@ func (r *environmentResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 
-	result, err := r.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+	result, err := r.client.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: name})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Importing Environment",
@@ -308,8 +308,8 @@ func (r *environmentResource) ImportState(ctx context.Context, req resource.Impo
 func mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentResourceModel, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(env.GetUid())
 	model.ProjectID = types.StringValue(env.GetProjectId())
-	model.ResourceName = types.StringValue(env.GetName())
-	model.Name = types.StringValue(shortName(env.GetName()))
+	model.ResourceName = types.StringValue(env.GetResourceName())
+	model.Name = types.StringValue(env.GetName())
 	model.Etag = types.StringValue(env.GetEtag())
 
 	model.DisplayName = flattenString(env.GetDisplayName(), model.DisplayName)

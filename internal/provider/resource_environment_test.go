@@ -115,8 +115,8 @@ func TestAccEnvironmentResource_writesCarryRequestIDAndEtag(t *testing.T) {
 					captureID("admiral_environment.test", &uid),
 					func(*terraform.State) error {
 						req := admiraltest.Requests[*environmentv1.CreateEnvironmentRequest](env.fake, "CreateEnvironment")[0]
-						if !projectUID.MatchString(req.GetParent()[len("projects/"):]) || req.GetEnvironmentId() != "staging" {
-							return fmt.Errorf("CreateEnvironment got parent=%q environment_id=%q, want the project uid and staging", req.GetParent(), req.GetEnvironmentId())
+						if !projectUID.MatchString(req.GetParent()[len("projects/"):]) || req.GetEnvironment().GetName() != "staging" {
+							return fmt.Errorf("CreateEnvironment got parent=%q environment.name=%q, want the project uid and staging", req.GetParent(), req.GetEnvironment().GetName())
 						}
 
 						if _, err := uuid.Parse(req.GetRequestId()); err != nil {
@@ -136,15 +136,15 @@ func TestAccEnvironmentResource_writesCarryRequestIDAndEtag(t *testing.T) {
 					}
 
 					r := rename[0]
-					if r.GetName() != "projects/-/environments/"+uid || r.GetEnvironmentId() != "prod" || r.GetEtag() == "" {
-						return fmt.Errorf("RenameEnvironment got name=%q environment_id=%q etag=%q", r.GetName(), r.GetEnvironmentId(), r.GetEtag())
+					if r.GetResourceName() != "projects/-/environments/"+uid || r.GetNewName() != "prod" || r.GetEtag() == "" {
+						return fmt.Errorf("RenameEnvironment got resource_name=%q new_name=%q etag=%q", r.GetResourceName(), r.GetNewName(), r.GetEtag())
 					}
 
 					update := admiraltest.Requests[*environmentv1.UpdateEnvironmentRequest](env.fake, "UpdateEnvironment")
 					u := update[len(update)-1]
 
-					if u.GetEnvironment().GetName() != "projects/-/environments/"+uid || u.GetEnvironment().GetEtag() == "" {
-						return fmt.Errorf("UpdateEnvironment got name=%q etag=%q", u.GetEnvironment().GetName(), u.GetEnvironment().GetEtag())
+					if u.GetEnvironment().GetResourceName() != "projects/-/environments/"+uid || u.GetEnvironment().GetEtag() == "" {
+						return fmt.Errorf("UpdateEnvironment got resource_name=%q etag=%q", u.GetEnvironment().GetResourceName(), u.GetEnvironment().GetEtag())
 					}
 
 					return nil
@@ -158,8 +158,8 @@ func TestAccEnvironmentResource_writesCarryRequestIDAndEtag(t *testing.T) {
 			}
 
 			req := calls[0]
-			if req.GetName() != "projects/-/environments/"+uid || req.GetEtag() == "" {
-				return fmt.Errorf("DeleteEnvironment got name=%q etag=%q", req.GetName(), req.GetEtag())
+			if req.GetResourceName() != "projects/-/environments/"+uid || req.GetEtag() == "" {
+				return fmt.Errorf("DeleteEnvironment got resource_name=%q etag=%q", req.GetResourceName(), req.GetEtag())
 			}
 
 			return nil

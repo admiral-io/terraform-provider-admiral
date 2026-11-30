@@ -27,13 +27,13 @@ func (a *projectAPI) CreateProject(_ context.Context, req *projectv1.CreateProje
 		return prior, nil
 	}
 
-	if s.projectBySegment(req.GetProjectId()) != nil {
-		return nil, status.Error(codes.AlreadyExists, "a project with that id already exists")
+	if s.projectBySegment(req.GetProject().GetName()) != nil {
+		return nil, status.Error(codes.AlreadyExists, "a project with that name already exists")
 	}
 
 	p := proto.CloneOf(req.GetProject())
 	p.Uid = NewUID("prj")
-	p.Name = "projects/" + req.GetProjectId()
+	p.ResourceName = "projects/" + p.GetName()
 	p.CreatedAt = timestamppb.Now()
 	s.touch(&p.Etag, &p.UpdatedAt)
 	s.projects[p.Uid] = p
@@ -49,7 +49,7 @@ func (a *projectAPI) GetProject(_ context.Context, req *projectv1.GetProjectRequ
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := s.projectBySegment(strings.TrimPrefix(req.GetName(), "projects/"))
+	p := s.projectBySegment(strings.TrimPrefix(req.GetResourceName(), "projects/"))
 	if p == nil {
 		return nil, status.Error(codes.NotFound, "project not found")
 	}
@@ -64,13 +64,17 @@ func (a *projectAPI) UpdateProject(_ context.Context, req *projectv1.UpdateProje
 
 	in := req.GetProject()
 
-	p := s.projectBySegment(strings.TrimPrefix(in.GetName(), "projects/"))
+	p := s.projectBySegment(strings.TrimPrefix(in.GetResourceName(), "projects/"))
 	if p == nil {
 		return nil, status.Error(codes.NotFound, "project not found")
 	}
 
 	if err := checkEtag(in.GetEtag(), p.GetEtag()); err != nil {
 		return nil, err
+	}
+
+	if in.GetName() != "" && in.GetName() != p.GetName() {
+		return nil, status.Error(codes.InvalidArgument, "name is immutable; rename the project with RenameProject")
 	}
 
 	for _, path := range req.GetUpdateMask().GetPaths() {
@@ -96,7 +100,7 @@ func (a *projectAPI) RenameProject(_ context.Context, req *projectv1.RenameProje
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := s.projectBySegment(strings.TrimPrefix(req.GetName(), "projects/"))
+	p := s.projectBySegment(strings.TrimPrefix(req.GetResourceName(), "projects/"))
 	if p == nil {
 		return nil, status.Error(codes.NotFound, "project not found")
 	}
@@ -105,17 +109,18 @@ func (a *projectAPI) RenameProject(_ context.Context, req *projectv1.RenameProje
 		return nil, err
 	}
 
-	if other := s.projectBySegment(req.GetProjectId()); other != nil && other != p {
-		return nil, status.Error(codes.AlreadyExists, "another project has that id")
+	if other := s.projectBySegment(req.GetNewName()); other != nil && other != p {
+		return nil, status.Error(codes.AlreadyExists, "another project has that name")
 	}
 
-	oldName := p.GetName()
-	p.Name = "projects/" + req.GetProjectId()
+	old := p.GetResourceName()
+	p.Name = req.GetNewName()
+	p.ResourceName = "projects/" + p.GetName()
 	s.touch(&p.Etag, &p.UpdatedAt)
 
 	for _, e := range s.envs {
-		if strings.HasPrefix(e.GetName(), oldName+"/") {
-			e.Name = p.GetName() + strings.TrimPrefix(e.GetName(), oldName)
+		if strings.HasPrefix(e.GetResourceName(), old+"/") {
+			e.ResourceName = p.GetResourceName() + strings.TrimPrefix(e.GetResourceName(), old)
 		}
 	}
 
@@ -127,7 +132,7 @@ func (a *projectAPI) DeleteProject(_ context.Context, req *projectv1.DeleteProje
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := s.projectBySegment(strings.TrimPrefix(req.GetName(), "projects/"))
+	p := s.projectBySegment(strings.TrimPrefix(req.GetResourceName(), "projects/"))
 	if p == nil {
 		return nil, status.Error(codes.NotFound, "project not found")
 	}

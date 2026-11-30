@@ -18,10 +18,11 @@ type environmentAPI struct {
 	s *Server
 }
 
-// environment resolves projects/{project}/environments/{environment}, each// segment by name or uid. The project may be `-` only beside an environment
+// environment resolves projects/{project}/environments/{environment}, each
+// segment by name or uid. The project may be `-` only beside an environment
 // uid.
-func (s *Server) environment(name string) *environmentv1.Environment {
-	parts := strings.Split(name, "/")
+func (s *Server) environment(resourceName string) *environmentv1.Environment {
+	parts := strings.Split(resourceName, "/")
 	if len(parts) != 4 {
 		return nil
 	}
@@ -50,7 +51,7 @@ func (s *Server) environment(name string) *environmentv1.Environment {
 	}
 
 	for _, e := range s.envs {
-		if e.GetName() == p.GetName()+"/environments/"+envSeg {
+		if e.GetProjectId() == p.GetUid() && e.GetName() == envSeg {
 			return e
 		}
 	}
@@ -72,14 +73,14 @@ func (a *environmentAPI) CreateEnvironment(_ context.Context, req *environmentv1
 		return nil, status.Error(codes.NotFound, "project not found")
 	}
 
-	if s.environment(p.GetName()+"/environments/"+req.GetEnvironmentId()) != nil {
-		return nil, status.Error(codes.AlreadyExists, "the project already has an environment with that id")
+	if s.environment(p.GetResourceName()+"/environments/"+req.GetEnvironment().GetName()) != nil {
+		return nil, status.Error(codes.AlreadyExists, "the project already has an environment with that name")
 	}
 
 	e := proto.CloneOf(req.GetEnvironment())
 	e.Uid = NewUID("env")
 	e.ProjectId = p.GetUid()
-	e.Name = p.GetName() + "/environments/" + req.GetEnvironmentId()
+	e.ResourceName = p.GetResourceName() + "/environments/" + e.GetName()
 	e.CreatedAt = timestamppb.Now()
 	s.touch(&e.Etag, &e.UpdatedAt)
 	s.envs[e.Uid] = e
@@ -95,7 +96,7 @@ func (a *environmentAPI) GetEnvironment(_ context.Context, req *environmentv1.Ge
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	e := s.environment(req.GetName())
+	e := s.environment(req.GetResourceName())
 	if e == nil {
 		return nil, status.Error(codes.NotFound, "environment not found")
 	}
@@ -110,13 +111,17 @@ func (a *environmentAPI) UpdateEnvironment(_ context.Context, req *environmentv1
 
 	in := req.GetEnvironment()
 
-	e := s.environment(in.GetName())
+	e := s.environment(in.GetResourceName())
 	if e == nil {
 		return nil, status.Error(codes.NotFound, "environment not found")
 	}
 
 	if err := checkEtag(in.GetEtag(), e.GetEtag()); err != nil {
 		return nil, err
+	}
+
+	if in.GetName() != "" && in.GetName() != e.GetName() {
+		return nil, status.Error(codes.InvalidArgument, "name is immutable; rename the environment with RenameEnvironment")
 	}
 
 	for _, path := range req.GetUpdateMask().GetPaths() {
@@ -144,7 +149,7 @@ func (a *environmentAPI) RenameEnvironment(_ context.Context, req *environmentv1
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	e := s.environment(req.GetName())
+	e := s.environment(req.GetResourceName())
 	if e == nil {
 		return nil, status.Error(codes.NotFound, "environment not found")
 	}
@@ -153,12 +158,13 @@ func (a *environmentAPI) RenameEnvironment(_ context.Context, req *environmentv1
 		return nil, err
 	}
 
-	projectName := e.GetName()[:strings.Index(e.GetName(), "/environments/")]
-	if other := s.environment(projectName + "/environments/" + req.GetEnvironmentId()); other != nil && other != e {
-		return nil, status.Error(codes.AlreadyExists, "another environment in the project has that id")
+	project := e.GetResourceName()[:strings.Index(e.GetResourceName(), "/environments/")]
+	if other := s.environment(project + "/environments/" + req.GetNewName()); other != nil && other != e {
+		return nil, status.Error(codes.AlreadyExists, "another environment in the project has that name")
 	}
 
-	e.Name = projectName + "/environments/" + req.GetEnvironmentId()
+	e.Name = req.GetNewName()
+	e.ResourceName = project + "/environments/" + e.GetName()
 	s.touch(&e.Etag, &e.UpdatedAt)
 
 	return &environmentv1.RenameEnvironmentResponse{Environment: proto.CloneOf(e)}, nil
@@ -169,7 +175,7 @@ func (a *environmentAPI) DeleteEnvironment(_ context.Context, req *environmentv1
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	e := s.environment(req.GetName())
+	e := s.environment(req.GetResourceName())
 	if e == nil {
 		return nil, status.Error(codes.NotFound, "environment not found")
 	}
