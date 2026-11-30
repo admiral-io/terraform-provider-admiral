@@ -24,11 +24,11 @@ type environmentDataSource struct {
 
 type environmentDataSourceModel struct {
 	ID           types.String `tfsdk:"id"`
-	ProjectID    types.String `tfsdk:"project_id"`
 	Name         types.String `tfsdk:"name"`
-	ResourceName types.String `tfsdk:"resource_name"`
 	DisplayName  types.String `tfsdk:"display_name"`
+	ResourceName types.String `tfsdk:"resource_name"`
 	Description  types.String `tfsdk:"description"`
+	ProjectID    types.String `tfsdk:"project_id"`
 	Labels       types.Map    `tfsdk:"labels"`
 }
 
@@ -49,27 +49,27 @@ func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Computed:            true,
 				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.",
 			},
-			"project_id": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.",
-			},
 			"name": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
 				MarkdownDescription: "The environment's name, such as `staging`, the last segment of its resource name. Requires `project_id`.",
 			},
-			"resource_name": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`.",
-			},
 			"display_name": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "A label for people, such as `Staging`.",
 			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`.",
+			},
 			"description": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "A description of the environment.",
+			},
+			"project_id": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				MarkdownDescription: "The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.",
 			},
 			"labels": schema.MapAttribute{
 				ElementType:         types.StringType,

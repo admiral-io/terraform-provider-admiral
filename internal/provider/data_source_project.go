@@ -25,8 +25,8 @@ type projectDataSource struct {
 type projectDataSourceModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`
-	ResourceName types.String `tfsdk:"resource_name"`
 	DisplayName  types.String `tfsdk:"display_name"`
+	ResourceName types.String `tfsdk:"resource_name"`
 	Description  types.String `tfsdk:"description"`
 	Labels       types.Map    `tfsdk:"labels"`
 }
@@ -53,13 +53,13 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Computed:            true,
 				MarkdownDescription: "The project's name, such as `payments-api`, the last segment of its resource name. Exactly one of `id` or `name` must be specified.",
 			},
-			"resource_name": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "The project's resource name, `projects/{name}`.",
-			},
 			"display_name": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "A label for people, such as `Payments API`.",
+			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The project's resource name, `projects/{name}`.",
 			},
 			"description": schema.StringAttribute{
 				Computed:            true,

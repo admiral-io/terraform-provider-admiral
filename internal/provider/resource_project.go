@@ -33,8 +33,8 @@ type projectResource struct {
 type projectResourceModel struct {
 	ID           types.String `tfsdk:"id"`
 	Name         types.String `tfsdk:"name"`
-	ResourceName types.String `tfsdk:"resource_name"`
 	DisplayName  types.String `tfsdk:"display_name"`
+	ResourceName types.String `tfsdk:"resource_name"`
 	Description  types.String `tfsdk:"description"`
 	Labels       types.Map    `tfsdk:"labels"`
 	Etag         types.String `tfsdk:"etag"`
@@ -63,16 +63,16 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:            true,
 				MarkdownDescription: "The project's name, such as `payments-api`, the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.",
 			},
+			"display_name": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "A label for people, such as `Payments API`. Clients show the name when it is unset.",
+			},
 			"resource_name": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "The project's resource name, `projects/{name}`, such as `projects/payments-api`.",
 				PlanModifiers: []planmodifier.String{
 					resourceNameFollowsName{},
 				},
-			},
-			"display_name": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "A label for people, such as `Payments API`. Clients show the name when it is unset.",
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,

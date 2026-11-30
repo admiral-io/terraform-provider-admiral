@@ -54,8 +54,8 @@ resource "admiral_project" "billing" {
 resource "admiral_environment" "billing" {
   for_each = toset(["dev", "staging", "production"])
 
-  project_id = admiral_project.billing.id
   name       = each.key
+  project_id = admiral_project.billing.id
 }
 ```
 
@@ -76,8 +76,8 @@ data "admiral_project" "platform" {
 }
 
 data "admiral_environment" "platform_production" {
-  project_id = data.admiral_project.platform.id
   name       = "production"
+  project_id = data.admiral_project.platform.id
 }
 ```
 

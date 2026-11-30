@@ -33,11 +33,11 @@ type environmentResource struct {
 
 type environmentResourceModel struct {
 	ID           types.String `tfsdk:"id"`
-	ProjectID    types.String `tfsdk:"project_id"`
 	Name         types.String `tfsdk:"name"`
-	ResourceName types.String `tfsdk:"resource_name"`
 	DisplayName  types.String `tfsdk:"display_name"`
+	ResourceName types.String `tfsdk:"resource_name"`
 	Description  types.String `tfsdk:"description"`
+	ProjectID    types.String `tfsdk:"project_id"`
 	Labels       types.Map    `tfsdk:"labels"`
 	Etag         types.String `tfsdk:"etag"`
 }
@@ -61,6 +61,22 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "The environment's name, such as `staging`, unique within the project and the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.",
+			},
+			"display_name": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "A label for people, such as `Staging`. Clients show the name when it is unset.",
+			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`, such as `projects/payments-api/environments/staging`. It changes when either name does.",
+			},
+			"description": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "A description of the environment.",
+			},
 			"project_id": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "The uid of the project this environment belongs to, such as `admiral_project.example.id`. Changing it replaces the environment.",
@@ -70,22 +86,6 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Validators: []validator.String{
 					uidValidator{pattern: projectUIDPattern, noun: "project"},
 				},
-			},
-			"name": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "The environment's name, such as `staging`, unique within the project and the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.",
-			},
-			"resource_name": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`, such as `projects/payments-api/environments/staging`. It changes when either name does.",
-			},
-			"display_name": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "A label for people, such as `Staging`. Clients show the name when it is unset.",
-			},
-			"description": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "A description of the environment.",
 			},
 			"labels": schema.MapAttribute{
 				ElementType:         types.StringType,

@@ -19,8 +19,8 @@ data "admiral_project" "example" {
 }
 
 data "admiral_environment" "production" {
-  project_id = data.admiral_project.example.id
   name       = "production"
+  project_id = data.admiral_project.example.id
 }
 
 # Look up an environment by uid

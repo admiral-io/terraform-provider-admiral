@@ -34,8 +34,8 @@ resource "admiral_project" "my_project" {
 }
 
 resource "admiral_environment" "production" {
-  project_id = admiral_project.my_project.id
   name       = "production"
+  project_id = admiral_project.my_project.id
 }
 
 data "admiral_project" "other_project" {
