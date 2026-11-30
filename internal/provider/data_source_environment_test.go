@@ -6,7 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-func TestAccEnvironmentDataSource_bySlug(t *testing.T) {
+func TestAccEnvironmentDataSource_byName(t *testing.T) {
 	env := newTestEnv(t)
 
 	env.run(t, resource.TestCase{
@@ -14,24 +14,24 @@ func TestAccEnvironmentDataSource_bySlug(t *testing.T) {
 			{
 				Config: env.config(`
 resource "admiral_project" "test" {
-  slug = "test-env-ds-slug"
+  name = "test-env-ds-name"
 }
 
 resource "admiral_environment" "test" {
   project_id  = admiral_project.test.id
-  slug        = "staging"
-  description = "Looked up by slug"
+  name        = "staging"
+  description = "Looked up by name"
 }
 
 data "admiral_environment" "test" {
   project_id = admiral_project.test.id
-  slug       = admiral_environment.test.slug
+  name       = admiral_environment.test.name
 }
 `),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "name", "projects/test-env-ds-slug/environments/staging"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "description", "Looked up by slug"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "resource_name", "projects/test-env-ds-name/environments/staging"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "description", "Looked up by name"),
 				),
 			},
 		},
@@ -46,12 +46,12 @@ func TestAccEnvironmentDataSource_byID(t *testing.T) {
 			{
 				Config: env.config(`
 resource "admiral_project" "test" {
-  slug = "test-env-ds-id"
+  name = "test-env-ds-id"
 }
 
 resource "admiral_environment" "test" {
   project_id = admiral_project.test.id
-  slug       = "staging"
+  name       = "staging"
 }
 
 data "admiral_environment" "test" {
@@ -61,7 +61,7 @@ data "admiral_environment" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
 					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "project_id", "admiral_project.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "slug", "staging"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "name", "staging"),
 				),
 			},
 		},

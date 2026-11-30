@@ -32,14 +32,14 @@ type environmentResource struct {
 }
 
 type environmentResourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Slug        types.String `tfsdk:"slug"`
-	Name        types.String `tfsdk:"name"`
-	DisplayName types.String `tfsdk:"display_name"`
-	Description types.String `tfsdk:"description"`
-	Labels      types.Map    `tfsdk:"labels"`
-	Etag        types.String `tfsdk:"etag"`
+	ID           types.String `tfsdk:"id"`
+	ProjectID    types.String `tfsdk:"project_id"`
+	Name         types.String `tfsdk:"name"`
+	ResourceName types.String `tfsdk:"resource_name"`
+	DisplayName  types.String `tfsdk:"display_name"`
+	Description  types.String `tfsdk:"description"`
+	Labels       types.Map    `tfsdk:"labels"`
+	Etag         types.String `tfsdk:"etag"`
 }
 
 func NewEnvironmentResource() resource.Resource {
@@ -56,7 +56,7 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the slug is renamed.",
+				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the environment is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -71,17 +71,17 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 					uidValidator{pattern: projectUIDPattern, noun: "project"},
 				},
 			},
-			"slug": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "The last segment of the environment's name, such as `staging`, unique within the project. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.",
-			},
 			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "The environment's name, such as `staging`, unique within the project and the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.",
+			},
+			"resource_name": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{slug}`, such as `projects/payments-api/environments/staging`. It changes when either slug does.",
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`, such as `projects/payments-api/environments/staging`. It changes when either name does.",
 			},
 			"display_name": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "A label for people, such as `Staging`. Clients show the slug when it is unset.",
+				MarkdownDescription: "A label for people, such as `Staging`. Clients show the name when it is unset.",
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
@@ -133,7 +133,7 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 
 	result, err := r.client.Environment().CreateEnvironment(ctx, &environmentv1.CreateEnvironmentRequest{
 		Parent:        projectName(plan.ProjectID.ValueString()),
-		EnvironmentId: plan.Slug.ValueString(),
+		EnvironmentId: plan.Name.ValueString(),
 		Environment: &environmentv1.Environment{
 			DisplayName: displayNameValue(plan.DisplayName),
 			Description: plan.Description.ValueString(),
@@ -205,18 +205,18 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 	name := environmentNameByUID(state.ID.ValueString())
 	etag := state.Etag.ValueString()
 
-	// A slug change renames in place, so the uid, what the environment runs
+	// A name change renames in place, so the uid, what the environment runs
 	// and its change sets survive it.
-	if !plan.Slug.Equal(state.Slug) {
+	if !plan.Name.Equal(state.Name) {
 		renamed, err := r.client.Environment().RenameEnvironment(ctx, &environmentv1.RenameEnvironmentRequest{
 			Name:          name,
-			EnvironmentId: plan.Slug.ValueString(),
+			EnvironmentId: plan.Name.ValueString(),
 			Etag:          etag,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error Renaming Environment",
-				"Could not rename environment "+state.Slug.ValueString()+" to "+plan.Slug.ValueString()+": "+err.Error(),
+				"Could not rename environment "+state.Name.ValueString()+" to "+plan.Name.ValueString()+": "+err.Error(),
 			)
 
 			return
@@ -284,7 +284,7 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-// ImportState takes a uid or a name, and stores the uid.
+// ImportState takes a uid or a resource name, and stores the uid.
 func (r *environmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	name, err := environmentImportName(req.ID)
 	if err != nil {
@@ -308,8 +308,8 @@ func (r *environmentResource) ImportState(ctx context.Context, req resource.Impo
 func mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentResourceModel, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(env.GetUid())
 	model.ProjectID = types.StringValue(env.GetProjectId())
-	model.Name = types.StringValue(env.GetName())
-	model.Slug = types.StringValue(slugOf(env.GetName()))
+	model.ResourceName = types.StringValue(env.GetName())
+	model.Name = types.StringValue(shortName(env.GetName()))
 	model.Etag = types.StringValue(env.GetEtag())
 
 	model.DisplayName = flattenString(env.GetDisplayName(), model.DisplayName)

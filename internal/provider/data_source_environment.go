@@ -23,13 +23,13 @@ type environmentDataSource struct {
 }
 
 type environmentDataSourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Slug        types.String `tfsdk:"slug"`
-	Name        types.String `tfsdk:"name"`
-	DisplayName types.String `tfsdk:"display_name"`
-	Description types.String `tfsdk:"description"`
-	Labels      types.Map    `tfsdk:"labels"`
+	ID           types.String `tfsdk:"id"`
+	ProjectID    types.String `tfsdk:"project_id"`
+	Name         types.String `tfsdk:"name"`
+	ResourceName types.String `tfsdk:"resource_name"`
+	DisplayName  types.String `tfsdk:"display_name"`
+	Description  types.String `tfsdk:"description"`
+	Labels       types.Map    `tfsdk:"labels"`
 }
 
 func NewEnvironmentDataSource() datasource.DataSource {
@@ -42,26 +42,26 @@ func (d *environmentDataSource) Metadata(_ context.Context, req datasource.Metad
 
 func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to read an Admiral environment, either by `id` or by `project_id` and `slug`.",
+		MarkdownDescription: "Use this data source to read an Admiral environment, either by `id` or by `project_id` and `name`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `slug`, must be specified.",
+				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.",
 			},
 			"project_id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The uid of the project the environment belongs to. Required with `slug`; slugs are only unique within a project.",
-			},
-			"slug": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "The last segment of the environment's name, such as `staging`. Requires `project_id`.",
+				MarkdownDescription: "The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.",
 			},
 			"name": schema.StringAttribute{
+				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{slug}`.",
+				MarkdownDescription: "The environment's name, such as `staging`, the last segment of its resource name. Requires `project_id`.",
+			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The environment's resource name, `projects/{project}/environments/{name}`.",
 			},
 			"display_name": schema.StringAttribute{
 				Computed:            true,
@@ -106,7 +106,7 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	name, ok := environmentLookupName(config.ID, config.ProjectID, config.Slug, &resp.Diagnostics)
+	name, ok := environmentLookupName(config.ID, config.ProjectID, config.Name, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -125,8 +125,8 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	config.ID = types.StringValue(env.GetUid())
 	config.ProjectID = types.StringValue(env.GetProjectId())
-	config.Name = types.StringValue(env.GetName())
-	config.Slug = types.StringValue(slugOf(env.GetName()))
+	config.ResourceName = types.StringValue(env.GetName())
+	config.Name = types.StringValue(shortName(env.GetName()))
 	config.DisplayName = flattenString(env.GetDisplayName(), types.StringNull())
 	config.Description = flattenString(env.GetDescription(), types.StringNull())
 	config.Labels = flattenLabels(ctx, env.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
@@ -139,21 +139,21 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 }
 
 // environmentLookupName names the environment a data source reads: by uid
-// under any project, or by slug under the project's uid.
-func environmentLookupName(id, projectID, slug types.String, diags *diag.Diagnostics) (string, bool) {
+// under any project, or by name under the project's uid.
+func environmentLookupName(id, projectID, name types.String, diags *diag.Diagnostics) (string, bool) {
 	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
-	hasID, hasProject, hasSlug := known(id), known(projectID), known(slug)
+	hasID, hasProject, hasName := known(id), known(projectID), known(name)
 
 	switch {
-	case hasID && (hasProject || hasSlug):
-		diags.AddError("Conflicting Attributes", "Specify either `id`, or `project_id` and `slug`, not both.")
+	case hasID && (hasProject || hasName):
+		diags.AddError("Conflicting Attributes", "Specify either `id`, or `project_id` and `name`, not both.")
 		return "", false
 	case hasID:
 		return environmentNameByUID(id.ValueString()), true
-	case hasProject && hasSlug:
-		return environmentName(projectID.ValueString(), slug.ValueString()), true
+	case hasProject && hasName:
+		return environmentName(projectID.ValueString(), name.ValueString()), true
 	default:
-		diags.AddError("Missing Attribute", "Specify either `id`, or both `project_id` and `slug`.")
+		diags.AddError("Missing Attribute", "Specify either `id`, or both `project_id` and `name`.")
 		return "", false
 	}
 }

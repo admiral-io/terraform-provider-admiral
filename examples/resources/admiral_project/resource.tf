@@ -1,5 +1,5 @@
 resource "admiral_project" "example" {
-  slug         = "my-project"
+  name         = "my-project"
   display_name = "My Project"
   description  = "An example project managed by Terraform"
 

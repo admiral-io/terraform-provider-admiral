@@ -1,6 +1,6 @@
-# Look up a project by slug
+# Look up a project by name
 data "admiral_project" "example" {
-  slug = "my-project"
+  name = "my-project"
 }
 
 # Look up a project by uid

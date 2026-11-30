@@ -3,24 +3,24 @@
 page_title: "admiral_environment Data Source - admiral"
 subcategory: ""
 description: |-
-  Use this data source to read an Admiral environment, either by id or by project_id and slug.
+  Use this data source to read an Admiral environment, either by id or by project_id and name.
 ---
 
 # admiral_environment (Data Source)
 
-Use this data source to read an Admiral environment, either by `id` or by `project_id` and `slug`.
+Use this data source to read an Admiral environment, either by `id` or by `project_id` and `name`.
 
 ## Example Usage
 
 ```terraform
-# Look up an environment by slug within a project
+# Look up an environment by name within a project
 data "admiral_project" "example" {
-  slug = "my-project"
+  name = "my-project"
 }
 
 data "admiral_environment" "production" {
   project_id = data.admiral_project.example.id
-  slug       = "production"
+  name       = "production"
 }
 
 # Look up an environment by uid
@@ -34,13 +34,13 @@ data "admiral_environment" "by_id" {
 
 ### Optional
 
-- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `slug`, must be specified.
-- `project_id` (String) The uid of the project the environment belongs to. Required with `slug`; slugs are only unique within a project.
-- `slug` (String) The last segment of the environment's name, such as `staging`. Requires `project_id`.
+- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.
+- `name` (String) The environment's name, such as `staging`, the last segment of its resource name. Requires `project_id`.
+- `project_id` (String) The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.
 
 ### Read-Only
 
 - `description` (String) A description of the environment.
 - `display_name` (String) A label for people, such as `Staging`.
 - `labels` (Map of String) Key-value labels for the environment.
-- `name` (String) The environment's resource name, `projects/{project}/environments/{slug}`.
+- `resource_name` (String) The environment's resource name, `projects/{project}/environments/{name}`.

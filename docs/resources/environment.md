@@ -14,12 +14,12 @@ Manages an Admiral environment. An environment belongs to a project and is where
 
 ```terraform
 resource "admiral_project" "example" {
-  slug = "my-project"
+  name = "my-project"
 }
 
 resource "admiral_environment" "production" {
   project_id  = admiral_project.example.id
-  slug        = "production"
+  name        = "production"
   description = "Customer-facing environment"
 
   labels = {
@@ -33,20 +33,20 @@ resource "admiral_environment" "production" {
 
 ### Required
 
+- `name` (String) The environment's name, such as `staging`, unique within the project and the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.
 - `project_id` (String) The uid of the project this environment belongs to, such as `admiral_project.example.id`. Changing it replaces the environment.
-- `slug` (String) The last segment of the environment's name, such as `staging`, unique within the project. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the environment in place.
 
 ### Optional
 
 - `description` (String) A description of the environment.
-- `display_name` (String) A label for people, such as `Staging`. Clients show the slug when it is unset.
+- `display_name` (String) A label for people, such as `Staging`. Clients show the name when it is unset.
 - `labels` (Map of String) Key-value labels for the environment.
 
 ### Read-Only
 
 - `etag` (String) Changes whenever the environment does. The provider sends it back on update, rename and delete.
-- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the slug is renamed.
-- `name` (String) The environment's resource name, `projects/{project}/environments/{slug}`, such as `projects/payments-api/environments/staging`. It changes when either slug does.
+- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the environment is renamed.
+- `resource_name` (String) The environment's resource name, `projects/{project}/environments/{name}`, such as `projects/payments-api/environments/staging`. It changes when either name does.
 
 ## Import
 
@@ -55,7 +55,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# By uid, or by name.
+# By uid, or by resource name.
 terraform import admiral_environment.production 'env-8w2n5r1tqz4c'
 terraform import admiral_environment.production 'projects/my-project/environments/production'
 ```

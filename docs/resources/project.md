@@ -14,7 +14,7 @@ Manages an Admiral project. A project is the unit a team owns, and it holds the 
 
 ```terraform
 resource "admiral_project" "example" {
-  slug         = "my-project"
+  name         = "my-project"
   display_name = "My Project"
   description  = "An example project managed by Terraform"
 
@@ -30,19 +30,19 @@ resource "admiral_project" "example" {
 
 ### Required
 
-- `slug` (String) The last segment of the project's name, such as `payments-api`. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.
+- `name` (String) The project's name, such as `payments-api`, the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.
 
 ### Optional
 
 - `description` (String) A description of the project.
-- `display_name` (String) A label for people, such as `Payments API`. Clients show the slug when it is unset.
+- `display_name` (String) A label for people, such as `Payments API`. Clients show the name when it is unset.
 - `labels` (Map of String) Key-value labels for the project.
 
 ### Read-Only
 
 - `etag` (String) Changes whenever the project does. The provider sends it back on update, rename and delete.
-- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the slug is renamed.
-- `name` (String) The project's resource name, `projects/{slug}`, such as `projects/payments-api`.
+- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.
+- `resource_name` (String) The project's resource name, `projects/{name}`, such as `projects/payments-api`.
 
 ## Import
 
@@ -51,7 +51,8 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# By uid, by name, or by slug.
+# By uid, by resource name, or by name.
 terraform import admiral_project.example 'prj-3k9x2m7qpl0a'
 terraform import admiral_project.example 'projects/my-project'
+terraform import admiral_project.example 'my-project'
 ```

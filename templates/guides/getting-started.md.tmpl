@@ -43,7 +43,7 @@ one is a one-line change:
 
 ```terraform
 resource "admiral_project" "billing" {
-  slug        = "billing-api"
+  name        = "billing-api"
   description = "Handles billing"
 
   labels = {
@@ -55,13 +55,13 @@ resource "admiral_environment" "billing" {
   for_each = toset(["dev", "staging", "production"])
 
   project_id = admiral_project.billing.id
-  slug       = each.key
+  name       = each.key
 }
 ```
 
 Run `terraform plan` to review the changes, then `terraform apply`.
 
-The `slug` is the last segment of the resource's name, as in
+The `name` is the last segment of the resource name, `resource_name`, as in
 `projects/billing-api/environments/dev`. Changing it renames the resource in
 place; its `id`, the uid, stays the same.
 
@@ -72,12 +72,12 @@ managing it:
 
 ```terraform
 data "admiral_project" "platform" {
-  slug = "platform"
+  name = "platform"
 }
 
 data "admiral_environment" "platform_production" {
   project_id = data.admiral_project.platform.id
-  slug       = "production"
+  name       = "production"
 }
 ```
 
@@ -85,7 +85,7 @@ data "admiral_environment" "platform_production" {
 
 A project created in the console or with the CLI can be brought under
 Terraform with an `import` block (Terraform 1.5 and later). The `id` may be
-the project's uid, its name or its slug:
+the project's uid, its resource name or its name:
 
 ```terraform
 import {
@@ -94,7 +94,7 @@ import {
 }
 ```
 
-Terraform stores the uid, so the project keeps its state when its slug is
+Terraform stores the uid, so the project keeps its state when it is
 renamed.
 
 `terraform plan` shows the import and any difference between the

@@ -14,7 +14,7 @@ import (
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 )
 
-// What is worth proving here is that state keys on the uid: a slug change
+// What is worth proving here is that state keys on the uid: a name change
 // renames in place and keeps the uid, import takes any form that addresses
 // the project, and every write carries what the API asks for (a request_id
 // on create, the last-read etag on update and delete).
@@ -28,8 +28,8 @@ func TestAccProjectResource_basic(t *testing.T) {
 				Config: env.config(testAccProjectResourceConfig("test-project", "A test project")),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("admiral_project.test", "id", projectUID),
-					resource.TestCheckResourceAttr("admiral_project.test", "slug", "test-project"),
-					resource.TestCheckResourceAttr("admiral_project.test", "name", "projects/test-project"),
+					resource.TestCheckResourceAttr("admiral_project.test", "name", "test-project"),
+					resource.TestCheckResourceAttr("admiral_project.test", "resource_name", "projects/test-project"),
 					resource.TestCheckResourceAttr("admiral_project.test", "description", "A test project"),
 					resource.TestCheckResourceAttrSet("admiral_project.test", "etag"),
 				),
@@ -63,7 +63,7 @@ func TestAccProjectResource_displayName(t *testing.T) {
 			{
 				Config: env.config(`
 resource "admiral_project" "test" {
-  slug         = "test-project-display"
+  name         = "test-project-display"
   display_name = "Test Project"
 }
 `),
@@ -97,8 +97,8 @@ func TestAccProjectResource_renameKeepsUID(t *testing.T) {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					idEquals("admiral_project.test", &uid),
-					resource.TestCheckResourceAttr("admiral_project.test", "slug", "test-project-renamed"),
-					resource.TestCheckResourceAttr("admiral_project.test", "name", "projects/test-project-renamed"),
+					resource.TestCheckResourceAttr("admiral_project.test", "name", "test-project-renamed"),
+					resource.TestCheckResourceAttr("admiral_project.test", "resource_name", "projects/test-project-renamed"),
 				),
 			},
 		},
@@ -306,24 +306,24 @@ func TestAccProjectResource_emptyValues(t *testing.T) {
 	})
 }
 
-func testAccProjectResourceConfig(slug, description string) string {
+func testAccProjectResourceConfig(name, description string) string {
 	if description != "" {
 		return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug        = %[1]q
+  name        = %[1]q
   description = %[2]q
 }
-`, slug, description)
+`, name, description)
 	}
 
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug = %[1]q
+  name = %[1]q
 }
-`, slug)
+`, name)
 }
 
-func testAccProjectResourceConfigWithLabels(slug string, labels map[string]string) string {
+func testAccProjectResourceConfigWithLabels(name string, labels map[string]string) string {
 	labelEntries := ""
 	for k, v := range labels {
 		labelEntries += fmt.Sprintf("    %q = %q\n", k, v)
@@ -331,19 +331,19 @@ func testAccProjectResourceConfigWithLabels(slug string, labels map[string]strin
 
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug = %[1]q
+  name = %[1]q
   labels = {
 %[2]s  }
 }
-`, slug, labelEntries)
+`, name, labelEntries)
 }
 
-func testAccProjectResourceConfigEmptyValues(slug string) string {
+func testAccProjectResourceConfigEmptyValues(name string) string {
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug        = %[1]q
+  name        = %[1]q
   description = ""
   labels      = {}
 }
-`, slug)
+`, name)
 }

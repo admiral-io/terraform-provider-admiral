@@ -11,8 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// State holds a resource's uid and addresses it by uid, so renaming its slug
-// never loses track of it.
+// State holds a resource's uid and addresses it by uid, so renaming it never
+// loses track of it.
 
 var (
 	projectUIDPattern     = regexp.MustCompile(`^prj-[0-9a-z]+$`)
@@ -31,13 +31,13 @@ func environmentName(projectRef, environmentRef string) string {
 	return "projects/" + projectRef + "/environments/" + environmentRef
 }
 
-// slugOf returns the last segment of a resource name.
-func slugOf(name string) string {
+// shortName returns the last segment of a resource name.
+func shortName(name string) string {
 	return name[strings.LastIndex(name, "/")+1:]
 }
 
 // projectImportName reads an import id as a project uid, a project name or
-// a bare slug.
+// a short name.
 func projectImportName(id string) (string, error) {
 	switch {
 	case strings.HasPrefix(id, "projects/"):
@@ -54,7 +54,7 @@ func projectImportName(id string) (string, error) {
 }
 
 // environmentImportName reads an import id as an environment uid or an
-// environment name. A bare slug is refused: it is only unique within a
+// environment name. A short name is refused: it is only unique within a
 // project.
 func environmentImportName(id string) (string, error) {
 	if environmentUIDPattern.MatchString(id) {
@@ -69,39 +69,39 @@ func environmentImportName(id string) (string, error) {
 	return id, nil
 }
 
-// nameFollowsSlug keeps the computed `name` from state while the slug stays
-// the same, and leaves it unknown when the slug changes, since a rename
-// changes the name.
-type nameFollowsSlug struct{}
+// resourceNameFollowsName keeps the computed `resource_name` from state while
+// `name` stays the same, and leaves it unknown when `name` changes, since a
+// rename changes the resource name.
+type resourceNameFollowsName struct{}
 
-func (nameFollowsSlug) Description(context.Context) string {
-	return "Keeps the name from state unless the slug changes."
+func (resourceNameFollowsName) Description(context.Context) string {
+	return "Keeps the resource name from state unless the name changes."
 }
 
-func (m nameFollowsSlug) MarkdownDescription(ctx context.Context) string {
+func (m resourceNameFollowsName) MarkdownDescription(ctx context.Context) string {
 	return m.Description(ctx)
 }
 
-func (nameFollowsSlug) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+func (resourceNameFollowsName) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
 	if req.StateValue.IsNull() || !req.PlanValue.IsUnknown() {
 		return
 	}
 
-	var planSlug, stateSlug types.String
+	var planName, stateName types.String
 
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, req.Path.ParentPath().AtName("slug"), &planSlug)...)
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, req.Path.ParentPath().AtName("slug"), &stateSlug)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, req.Path.ParentPath().AtName("name"), &planName)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, req.Path.ParentPath().AtName("name"), &stateName)...)
 
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	if planSlug.Equal(stateSlug) {
+	if planName.Equal(stateName) {
 		resp.PlanValue = req.StateValue
 	}
 }
 
-// uidValidator refuses a value that is not a uid. A slug would work on
+// uidValidator refuses a value that is not a uid. A short name would work on
 // create but read back as the uid, and plan a replacement on every run.
 type uidValidator struct {
 	pattern *regexp.Regexp
@@ -125,7 +125,7 @@ func (v uidValidator) ValidateString(_ context.Context, req validator.StringRequ
 		resp.Diagnostics.AddAttributeError(
 			req.Path,
 			"Invalid "+v.noun+" uid",
-			fmt.Sprintf("%q is not a %s uid. Pass the %s's `id`, such as admiral_%s.example.id, not its slug.", req.ConfigValue.ValueString(), v.noun, v.noun, v.noun),
+			fmt.Sprintf("%q is not a %s uid. Pass the %s's `id`, such as admiral_%s.example.id, not its name.", req.ConfigValue.ValueString(), v.noun, v.noun, v.noun),
 		)
 	}
 }

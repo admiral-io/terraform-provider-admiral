@@ -18,8 +18,7 @@ type environmentAPI struct {
 	s *Server
 }
 
-// environment resolves projects/{project}/environments/{environment}, each
-// segment by slug or uid. The project may be `-` only beside an environment
+// environment resolves projects/{project}/environments/{environment}, each// segment by name or uid. The project may be `-` only beside an environment
 // uid.
 func (s *Server) environment(name string) *environmentv1.Environment {
 	parts := strings.Split(name, "/")

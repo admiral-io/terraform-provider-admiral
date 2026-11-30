@@ -25,7 +25,7 @@ provider "admiral" {
 }
 
 resource "admiral_project" "my_project" {
-  slug        = "my-project"
+  name        = "my-project"
   description = "My project"
 
   labels = {
@@ -35,11 +35,11 @@ resource "admiral_project" "my_project" {
 
 resource "admiral_environment" "production" {
   project_id = admiral_project.my_project.id
-  slug       = "production"
+  name       = "production"
 }
 
 data "admiral_project" "other_project" {
-  slug = "other-project"
+  name = "other-project"
 }
 ```
 

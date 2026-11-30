@@ -23,12 +23,12 @@ type projectDataSource struct {
 }
 
 type projectDataSourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	Slug        types.String `tfsdk:"slug"`
-	Name        types.String `tfsdk:"name"`
-	DisplayName types.String `tfsdk:"display_name"`
-	Description types.String `tfsdk:"description"`
-	Labels      types.Map    `tfsdk:"labels"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	ResourceName types.String `tfsdk:"resource_name"`
+	DisplayName  types.String `tfsdk:"display_name"`
+	Description  types.String `tfsdk:"description"`
+	Labels       types.Map    `tfsdk:"labels"`
 }
 
 func NewProjectDataSource() datasource.DataSource {
@@ -41,21 +41,21 @@ func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to read an Admiral project, by `id` or by `slug`.",
+		MarkdownDescription: "Use this data source to read an Admiral project, by `id` or by `name`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `slug` must be specified.",
-			},
-			"slug": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "The last segment of the project's name, such as `payments-api`. Exactly one of `id` or `slug` must be specified.",
+				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.",
 			},
 			"name": schema.StringAttribute{
+				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The project's resource name, `projects/{slug}`.",
+				MarkdownDescription: "The project's name, such as `payments-api`, the last segment of its resource name. Exactly one of `id` or `name` must be specified.",
+			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The project's resource name, `projects/{name}`.",
 			},
 			"display_name": schema.StringAttribute{
 				Computed:            true,
@@ -100,7 +100,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	name, ok := projectLookupName(config.ID, config.Slug, &resp.Diagnostics)
+	name, ok := projectLookupName(config.ID, config.Name, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -118,8 +118,8 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	project := result.GetProject()
 
 	config.ID = types.StringValue(project.GetUid())
-	config.Name = types.StringValue(project.GetName())
-	config.Slug = types.StringValue(slugOf(project.GetName()))
+	config.ResourceName = types.StringValue(project.GetName())
+	config.Name = types.StringValue(shortName(project.GetName()))
 	config.DisplayName = flattenString(project.GetDisplayName(), types.StringNull())
 	config.Description = flattenString(project.GetDescription(), types.StringNull())
 	config.Labels = flattenLabels(ctx, project.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
@@ -132,22 +132,22 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 }
 
 // projectLookupName names the project a data source reads. A uid and a
-// slug both address a project as `projects/{segment}`, so neither needs a
+// name both address a project as `projects/{segment}`, so neither needs a
 // filter.
-func projectLookupName(id, slug types.String, diags *diag.Diagnostics) (string, bool) {
+func projectLookupName(id, name types.String, diags *diag.Diagnostics) (string, bool) {
 	hasID := !id.IsNull() && !id.IsUnknown()
-	hasSlug := !slug.IsNull() && !slug.IsUnknown()
+	hasName := !name.IsNull() && !name.IsUnknown()
 
 	switch {
-	case hasID && hasSlug:
-		diags.AddError("Conflicting Attributes", "Only one of `id` or `slug` may be specified, not both.")
+	case hasID && hasName:
+		diags.AddError("Conflicting Attributes", "Only one of `id` or `name` may be specified, not both.")
 		return "", false
 	case hasID:
 		return projectName(id.ValueString()), true
-	case hasSlug:
-		return projectName(slug.ValueString()), true
+	case hasName:
+		return projectName(name.ValueString()), true
 	default:
-		diags.AddError("Missing Attribute", "Exactly one of `id` or `slug` must be specified.")
+		diags.AddError("Missing Attribute", "Exactly one of `id` or `name` must be specified.")
 		return "", false
 	}
 }

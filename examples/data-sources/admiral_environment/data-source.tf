@@ -1,11 +1,11 @@
-# Look up an environment by slug within a project
+# Look up an environment by name within a project
 data "admiral_project" "example" {
-  slug = "my-project"
+  name = "my-project"
 }
 
 data "admiral_environment" "production" {
   project_id = data.admiral_project.example.id
-  slug       = "production"
+  name       = "production"
 }
 
 # Look up an environment by uid

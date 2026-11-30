@@ -28,8 +28,8 @@ func TestAccEnvironmentResource_basic(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("admiral_environment.test", "id", environmentUID),
 					resource.TestCheckResourceAttrPair("admiral_environment.test", "project_id", "admiral_project.test", "id"),
-					resource.TestCheckResourceAttr("admiral_environment.test", "slug", "staging"),
-					resource.TestCheckResourceAttr("admiral_environment.test", "name", "projects/test-env-project/environments/staging"),
+					resource.TestCheckResourceAttr("admiral_environment.test", "name", "staging"),
+					resource.TestCheckResourceAttr("admiral_environment.test", "resource_name", "projects/test-env-project/environments/staging"),
 					resource.TestCheckResourceAttr("admiral_environment.test", "description", "A test environment"),
 					resource.TestCheckResourceAttrSet("admiral_environment.test", "etag"),
 				),
@@ -76,8 +76,8 @@ func TestAccEnvironmentResource_renameKeepsUID(t *testing.T) {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					idEquals("admiral_environment.test", &uid),
-					resource.TestCheckResourceAttr("admiral_environment.test", "slug", "staging-2"),
-					resource.TestCheckResourceAttr("admiral_environment.test", "name", "projects/test-env-project-rename/environments/staging-2"),
+					resource.TestCheckResourceAttr("admiral_environment.test", "name", "staging-2"),
+					resource.TestCheckResourceAttr("admiral_environment.test", "resource_name", "projects/test-env-project-rename/environments/staging-2"),
 					resource.TestCheckResourceAttr("admiral_environment.test", "description", "Updated description"),
 				),
 			},
@@ -94,7 +94,7 @@ func TestAccEnvironmentResource_renameKeepsUID(t *testing.T) {
 				Config: env.config(testAccEnvironmentResourceConfig("test-env-project-renamed", "staging-2", "Updated description")),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					idEquals("admiral_environment.test", &uid),
-					resource.TestCheckResourceAttr("admiral_environment.test", "name", "projects/test-env-project-renamed/environments/staging-2"),
+					resource.TestCheckResourceAttr("admiral_environment.test", "resource_name", "projects/test-env-project-renamed/environments/staging-2"),
 				),
 			},
 		},
@@ -176,7 +176,7 @@ func TestAccEnvironmentResource_projectIDMustBeUID(t *testing.T) {
 				Config: env.config(`
 resource "admiral_environment" "test" {
   project_id = "payments-api"
-  slug       = "staging"
+  name       = "staging"
 }
 `),
 				ExpectError: regexp.MustCompile(`is not a project uid`),
@@ -244,7 +244,7 @@ func TestAccEnvironmentResource_emptyValues(t *testing.T) {
 	})
 }
 
-func testAccEnvironmentResourceConfig(projectSlug, envSlug, description string) string {
+func testAccEnvironmentResourceConfig(project, environment, description string) string {
 	desc := ""
 	if description != "" {
 		desc = fmt.Sprintf("  description = %q\n", description)
@@ -252,17 +252,17 @@ func testAccEnvironmentResourceConfig(projectSlug, envSlug, description string) 
 
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug = %[1]q
+  name = %[1]q
 }
 
 resource "admiral_environment" "test" {
   project_id = admiral_project.test.id
-  slug       = %[2]q
+  name       = %[2]q
 %[3]s}
-`, projectSlug, envSlug, desc)
+`, project, environment, desc)
 }
 
-func testAccEnvironmentResourceConfigWithLabels(projectSlug, envSlug string, labels map[string]string) string {
+func testAccEnvironmentResourceConfigWithLabels(project, environment string, labels map[string]string) string {
 	labelEntries := ""
 	for k, v := range labels {
 		labelEntries += fmt.Sprintf("    %q = %q\n", k, v)
@@ -270,29 +270,29 @@ func testAccEnvironmentResourceConfigWithLabels(projectSlug, envSlug string, lab
 
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug = %[1]q
+  name = %[1]q
 }
 
 resource "admiral_environment" "test" {
   project_id = admiral_project.test.id
-  slug       = %[2]q
+  name       = %[2]q
   labels = {
 %[3]s  }
 }
-`, projectSlug, envSlug, labelEntries)
+`, project, environment, labelEntries)
 }
 
-func testAccEnvironmentResourceConfigEmptyValues(projectSlug, envSlug string) string {
+func testAccEnvironmentResourceConfigEmptyValues(project, environment string) string {
 	return fmt.Sprintf(`
 resource "admiral_project" "test" {
-  slug = %[1]q
+  name = %[1]q
 }
 
 resource "admiral_environment" "test" {
   project_id  = admiral_project.test.id
-  slug        = %[2]q
+  name        = %[2]q
   description = ""
   labels      = {}
 }
-`, projectSlug, envSlug)
+`, project, environment)
 }

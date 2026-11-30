@@ -31,13 +31,13 @@ type projectResource struct {
 }
 
 type projectResourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	Slug        types.String `tfsdk:"slug"`
-	Name        types.String `tfsdk:"name"`
-	DisplayName types.String `tfsdk:"display_name"`
-	Description types.String `tfsdk:"description"`
-	Labels      types.Map    `tfsdk:"labels"`
-	Etag        types.String `tfsdk:"etag"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	ResourceName types.String `tfsdk:"resource_name"`
+	DisplayName  types.String `tfsdk:"display_name"`
+	Description  types.String `tfsdk:"description"`
+	Labels       types.Map    `tfsdk:"labels"`
+	Etag         types.String `tfsdk:"etag"`
 }
 
 func NewProjectResource() resource.Resource {
@@ -54,25 +54,25 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the slug is renamed.",
+				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"slug": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "The last segment of the project's name, such as `payments-api`. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.",
-			},
 			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "The project's name, such as `payments-api`, the last segment of its resource name. Lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit, 1-63 characters. Changing it renames the project in place.",
+			},
+			"resource_name": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The project's resource name, `projects/{slug}`, such as `projects/payments-api`.",
+				MarkdownDescription: "The project's resource name, `projects/{name}`, such as `projects/payments-api`.",
 				PlanModifiers: []planmodifier.String{
-					nameFollowsSlug{},
+					resourceNameFollowsName{},
 				},
 			},
 			"display_name": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "A label for people, such as `Payments API`. Clients show the slug when it is unset.",
+				MarkdownDescription: "A label for people, such as `Payments API`. Clients show the name when it is unset.",
 			},
 			"description": schema.StringAttribute{
 				Optional:            true,
@@ -123,7 +123,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	result, err := r.client.Project().CreateProject(ctx, &projectv1.CreateProjectRequest{
-		ProjectId: plan.Slug.ValueString(),
+		ProjectId: plan.Name.ValueString(),
 		Project: &projectv1.Project{
 			DisplayName: displayNameValue(plan.DisplayName),
 			Description: plan.Description.ValueString(),
@@ -195,18 +195,18 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	name := projectName(state.ID.ValueString())
 	etag := state.Etag.ValueString()
 
-	// A slug change renames in place, so the uid and the project's
+	// A name change renames in place, so the uid and the project's
 	// environments survive it.
-	if !plan.Slug.Equal(state.Slug) {
+	if !plan.Name.Equal(state.Name) {
 		renamed, err := r.client.Project().RenameProject(ctx, &projectv1.RenameProjectRequest{
 			Name:      name,
-			ProjectId: plan.Slug.ValueString(),
+			ProjectId: plan.Name.ValueString(),
 			Etag:      etag,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error Renaming Project",
-				"Could not rename project "+state.Slug.ValueString()+" to "+plan.Slug.ValueString()+": "+err.Error(),
+				"Could not rename project "+state.Name.ValueString()+" to "+plan.Name.ValueString()+": "+err.Error(),
 			)
 
 			return
@@ -273,7 +273,7 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 }
 
-// ImportState takes a uid, a name or a slug, and stores the uid.
+// ImportState takes a uid, a resource name or a name, and stores the uid.
 func (r *projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	name, err := projectImportName(req.ID)
 	if err != nil {
@@ -296,8 +296,8 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 
 func mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectResourceModel, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(project.GetUid())
-	model.Name = types.StringValue(project.GetName())
-	model.Slug = types.StringValue(slugOf(project.GetName()))
+	model.ResourceName = types.StringValue(project.GetName())
+	model.Name = types.StringValue(shortName(project.GetName()))
 	model.Etag = types.StringValue(project.GetEtag())
 
 	model.DisplayName = flattenString(project.GetDisplayName(), model.DisplayName)

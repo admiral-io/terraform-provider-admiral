@@ -1,7 +1,7 @@
 // Package admiraltest serves an in-memory Admiral API for the provider's
 // tests. It keeps projects and environments, and answers them the way the
-// proto comments say admiral-api does: a resource is addressed by its slug or
-// its uid, a rename keeps the uid and frees the old slug, every change moves
+// proto comments say admiral-api does: a resource is addressed by its name or
+// its uid, a rename keeps the uid and frees the old name, every change moves
 // the etag, and a request the proto's validation rules refuse is refused
 // with InvalidArgument before the fake looks at it.
 package admiraltest
