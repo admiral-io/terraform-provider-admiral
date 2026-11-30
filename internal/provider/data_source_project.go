@@ -3,12 +3,10 @@ package provider
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"go.admiral.io/sdk/client"
@@ -25,10 +23,12 @@ type projectDataSource struct {
 }
 
 type projectDataSourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
-	Labels      types.Map    `tfsdk:"labels"`
+	ID           types.String `tfsdk:"id"`
+	Name         types.String `tfsdk:"name"`
+	DisplayName  types.String `tfsdk:"display_name"`
+	ResourceName types.String `tfsdk:"resource_name"`
+	Description  types.String `tfsdk:"description"`
+	Labels       types.Map    `tfsdk:"labels"`
 }
 
 func NewProjectDataSource() datasource.DataSource {
@@ -41,17 +41,25 @@ func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to read an Admiral project.",
+		MarkdownDescription: "Use this data source to read an Admiral project, by `id` or by `name`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The unique identifier of the project. Exactly one of `id` or `name` must be specified.",
+				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.",
 			},
 			"name": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The name of the project. Exactly one of `id` or `name` must be specified.",
+				MarkdownDescription: "The project's name, such as `payments-api`, the last segment of its resource name. Exactly one of `id` or `name` must be specified.",
+			},
+			"display_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "A label for people, such as `Payments API`.",
+			},
+			"resource_name": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The project's resource name, `projects/{name}`.",
 			},
 			"description": schema.StringAttribute{
 				Computed:            true,
@@ -92,100 +100,29 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	// Validate that exactly one of id or name is provided.
-	hasID := !config.ID.IsNull() && !config.ID.IsUnknown()
-	hasName := !config.Name.IsNull() && !config.Name.IsUnknown()
+	name, ok := projectLookupName(config.ID, config.Name, &resp.Diagnostics)
+	if !ok {
+		return
+	}
 
-	if !hasID && !hasName {
+	result, err := d.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
+	if err != nil {
 		resp.Diagnostics.AddError(
-			"Missing Attribute",
-			"Exactly one of `id` or `name` must be specified.",
+			"Error Reading Project",
+			"Could not read project "+name+": "+err.Error(),
 		)
 
 		return
 	}
 
-	if hasID && hasName {
-		resp.Diagnostics.AddError(
-			"Conflicting Attributes",
-			"Only one of `id` or `name` may be specified, not both.",
-		)
+	project := result.GetProject()
 
-		return
-	}
-
-	var project *projectv1.Project
-
-	if hasID {
-		result, err := d.client.Project().GetProject(ctx, &projectv1.GetProjectRequest{
-			ProjectId: config.ID.ValueString(),
-		})
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Reading Project",
-				"Could not read project ID "+config.ID.ValueString()+": "+err.Error(),
-			)
-
-			return
-		}
-
-		project = result.Project
-	} else {
-		name := config.Name.ValueString()
-
-		filter, err := filterEq("name", name)
-		if err != nil {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("name"),
-				"Invalid Project Name",
-				err.Error(),
-			)
-
-			return
-		}
-
-		// Names are not unique server-side, so ask for two: a second match
-		// means the lookup is ambiguous and the caller must pass an ID.
-		result, err := d.client.Project().ListProjects(ctx, &projectv1.ListProjectsRequest{
-			Filter:   filter,
-			PageSize: 2,
-		})
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error Reading Project",
-				"Could not find project with name "+name+": "+err.Error(),
-			)
-
-			return
-		}
-
-		switch len(result.Projects) {
-		case 0:
-			resp.Diagnostics.AddError(
-				"Project Not Found",
-				"No project found with name "+name+".",
-			)
-
-			return
-		case 1:
-			project = result.Projects[0]
-		default:
-			ids := make([]string, 0, len(result.Projects))
-			for _, p := range result.Projects {
-				ids = append(ids, p.Id)
-			}
-
-			resp.Diagnostics.AddAttributeError(
-				path.Root("name"),
-				"Ambiguous Project Name",
-				fmt.Sprintf("More than one project is named %q. Set `id` instead; candidates: %s.", name, strings.Join(ids, ", ")),
-			)
-
-			return
-		}
-	}
-
-	d.mapProjectToState(ctx, project, &config, &resp.Diagnostics)
+	config.ID = types.StringValue(project.GetUid())
+	config.ResourceName = types.StringValue(project.GetResourceName())
+	config.Name = types.StringValue(project.GetName())
+	config.DisplayName = flattenString(project.GetDisplayName(), types.StringNull())
+	config.Description = flattenString(project.GetDescription(), types.StringNull())
+	config.Labels = flattenLabels(ctx, project.GetLabels(), types.MapNull(types.StringType), &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
 		return
@@ -194,22 +131,23 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
 
-func (d *projectDataSource) mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectDataSourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(project.Id)
-	model.Name = types.StringValue(project.Name)
+// projectLookupName names the project a data source reads. A uid and a
+// name both address a project as `projects/{segment}`, so neither needs a
+// filter.
+func projectLookupName(id, name types.String, diags *diag.Diagnostics) (string, bool) {
+	hasID := !id.IsNull() && !id.IsUnknown()
+	hasName := !name.IsNull() && !name.IsUnknown()
 
-	if project.Description != "" {
-		model.Description = types.StringValue(project.Description)
-	} else {
-		model.Description = types.StringNull()
-	}
-
-	if len(project.Labels) > 0 {
-		labelsMap, d := types.MapValueFrom(ctx, types.StringType, project.Labels)
-		diags.Append(d...)
-
-		model.Labels = labelsMap
-	} else {
-		model.Labels = types.MapNull(types.StringType)
+	switch {
+	case hasID && hasName:
+		diags.AddError("Conflicting Attributes", "Only one of `id` or `name` may be specified, not both.")
+		return "", false
+	case hasID:
+		return projectResourceName(id.ValueString()), true
+	case hasName:
+		return projectResourceName(name.ValueString()), true
+	default:
+		diags.AddError("Missing Attribute", "Exactly one of `id` or `name` must be specified.")
+		return "", false
 	}
 }

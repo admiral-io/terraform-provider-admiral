@@ -19,13 +19,13 @@ data "admiral_project" "example" {
 }
 
 data "admiral_environment" "production" {
-  project_id = data.admiral_project.example.id
   name       = "production"
+  project_id = data.admiral_project.example.id
 }
 
-# Look up an environment by ID
+# Look up an environment by uid
 data "admiral_environment" "by_id" {
-  id = "550e8400-e29b-41d4-a716-446655440000"
+  id = "env-8w2n5r1tqz4c"
 }
 ```
 
@@ -34,11 +34,13 @@ data "admiral_environment" "by_id" {
 
 ### Optional
 
-- `id` (String) The unique identifier of the environment. Either `id`, or both `project_id` and `name`, must be specified.
-- `name` (String) The name of the environment. Requires `project_id`.
-- `project_id` (String) The ID of the project the environment belongs to. Required with `name`; names are only unique within a project.
+- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.
+- `name` (String) The environment's name, such as `staging`, the last segment of its resource name. Requires `project_id`.
+- `project_id` (String) The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.
 
 ### Read-Only
 
 - `description` (String) A description of the environment.
+- `display_name` (String) A label for people, such as `Staging`.
 - `labels` (Map of String) Key-value labels for the environment.
+- `resource_name` (String) The environment's resource name, `projects/{project}/environments/{name}`.

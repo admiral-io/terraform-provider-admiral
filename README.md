@@ -34,8 +34,8 @@ resource "admiral_project" "my_project" {
 }
 
 resource "admiral_environment" "production" {
-  project_id = admiral_project.my_project.id
   name       = "production"
+  project_id = admiral_project.my_project.id
 }
 
 data "admiral_project" "other_project" {
@@ -80,7 +80,7 @@ make test
 
 ### Running Acceptance Tests
 
-Acceptance tests run against a real Admiral instance and require valid credentials.
+`make test` runs the acceptance tests against an in-memory fake of the Admiral API (`internal/admiraltest`), so it needs a `terraform` binary on `PATH` but no credentials. With `TF_ACC` and `ADMIRAL_API_KEY` set, the same tests run against a real Admiral instance instead.
 
 ```shell
 export ADMIRAL_API_KEY="admp_..."

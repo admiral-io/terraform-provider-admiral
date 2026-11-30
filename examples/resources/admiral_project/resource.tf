@@ -1,6 +1,7 @@
 resource "admiral_project" "example" {
-  name        = "my-project"
-  description = "An example project managed by Terraform"
+  name         = "my-project"
+  display_name = "My Project"
+  description  = "An example project managed by Terraform"
 
   labels = {
     team = "platform"

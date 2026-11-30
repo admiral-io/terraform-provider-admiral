@@ -1,48 +1,20 @@
 package provider
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 func TestAccEnvironmentDataSource_byName(t *testing.T) {
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+	env := newTestEnv(t)
+
+	env.run(t, resource.TestCase{
 		Steps: []resource.TestStep{
 			{
-				Config: testAccEnvironmentDataSourceConfigByName("test-env-ds-name"),
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "name", "staging"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "description", "Looked up by name"),
-				),
-			},
-		},
-	})
-}
-
-func TestAccEnvironmentDataSource_byID(t *testing.T) {
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: testAccEnvironmentDataSourceConfigByID("test-env-ds-id"),
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
-					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "project_id", "admiral_project.test", "id"),
-					resource.TestCheckResourceAttr("data.admiral_environment.test", "name", "staging"),
-				),
-			},
-		},
-	})
-}
-
-func testAccEnvironmentDataSourceConfigByName(appName string) string {
-	return fmt.Sprintf(`
+				Config: env.config(`
 resource "admiral_project" "test" {
-  name = %[1]q
+  name = "test-env-ds-name"
 }
 
 resource "admiral_environment" "test" {
@@ -55,13 +27,26 @@ data "admiral_environment" "test" {
   project_id = admiral_project.test.id
   name       = admiral_environment.test.name
 }
-`, appName)
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "resource_name", "projects/test-env-ds-name/environments/staging"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "description", "Looked up by name"),
+				),
+			},
+		},
+	})
 }
 
-func testAccEnvironmentDataSourceConfigByID(appName string) string {
-	return fmt.Sprintf(`
+func TestAccEnvironmentDataSource_byID(t *testing.T) {
+	env := newTestEnv(t)
+
+	env.run(t, resource.TestCase{
+		Steps: []resource.TestStep{
+			{
+				Config: env.config(`
 resource "admiral_project" "test" {
-  name = %[1]q
+  name = "test-env-ds-id"
 }
 
 resource "admiral_environment" "test" {
@@ -72,5 +57,13 @@ resource "admiral_environment" "test" {
 data "admiral_environment" "test" {
   id = admiral_environment.test.id
 }
-`, appName)
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "id", "admiral_environment.test", "id"),
+					resource.TestCheckResourceAttrPair("data.admiral_environment.test", "project_id", "admiral_project.test", "id"),
+					resource.TestCheckResourceAttr("data.admiral_environment.test", "name", "staging"),
+				),
+			},
+		},
+	})
 }

@@ -3,12 +3,12 @@
 page_title: "admiral_project Data Source - admiral"
 subcategory: ""
 description: |-
-  Use this data source to read an Admiral project.
+  Use this data source to read an Admiral project, by id or by name.
 ---
 
 # admiral_project (Data Source)
 
-Use this data source to read an Admiral project.
+Use this data source to read an Admiral project, by `id` or by `name`.
 
 ## Example Usage
 
@@ -18,9 +18,9 @@ data "admiral_project" "example" {
   name = "my-project"
 }
 
-# Look up a project by ID
+# Look up a project by uid
 data "admiral_project" "by_id" {
-  id = "550e8400-e29b-41d4-a716-446655440000"
+  id = "prj-3k9x2m7qpl0a"
 }
 ```
 
@@ -29,10 +29,12 @@ data "admiral_project" "by_id" {
 
 ### Optional
 
-- `id` (String) The unique identifier of the project. Exactly one of `id` or `name` must be specified.
-- `name` (String) The name of the project. Exactly one of `id` or `name` must be specified.
+- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.
+- `name` (String) The project's name, such as `payments-api`, the last segment of its resource name. Exactly one of `id` or `name` must be specified.
 
 ### Read-Only
 
 - `description` (String) A description of the project.
+- `display_name` (String) A label for people, such as `Payments API`.
 - `labels` (Map of String) Key-value labels for the project.
+- `resource_name` (String) The project's resource name, `projects/{name}`.
