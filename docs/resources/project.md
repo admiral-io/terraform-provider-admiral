@@ -41,7 +41,7 @@ resource "admiral_project" "example" {
 ### Read-Only
 
 - `etag` (String) Changes whenever the project does. The provider sends it back on update, rename and delete.
-- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.
+- `id` (String) The project's ID, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.
 - `resource_name` (String) The project's resource name, `projects/{name}`, such as `projects/payments-api`.
 
 ## Import
@@ -51,7 +51,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# By uid, by resource name, or by name.
+# By ID, by resource name, or by name.
 terraform import admiral_project.example 'prj-3k9x2m7qpl0a'
 terraform import admiral_project.example 'projects/my-project'
 terraform import admiral_project.example 'my-project'

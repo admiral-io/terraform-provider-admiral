@@ -32,11 +32,11 @@ func (a *projectAPI) CreateProject(_ context.Context, req *projectv1.CreateProje
 	}
 
 	p := proto.CloneOf(req.GetProject())
-	p.Uid = NewUID("prj")
+	p.Id = NewUID("prj")
 	p.ResourceName = "projects/" + p.GetName()
 	p.CreatedAt = timestamppb.Now()
 	s.touch(&p.Etag, &p.UpdatedAt)
-	s.projects[p.Uid] = p
+	s.projects[p.Id] = p
 
 	resp := &projectv1.CreateProjectResponse{Project: proto.CloneOf(p)}
 	s.remember(req.GetRequestId(), resp)
@@ -142,12 +142,12 @@ func (a *projectAPI) DeleteProject(_ context.Context, req *projectv1.DeleteProje
 	}
 
 	for _, e := range s.envs {
-		if e.GetProjectId() == p.GetUid() {
+		if e.GetProjectId() == p.GetId() {
 			return nil, status.Error(codes.FailedPrecondition, "the project has environments")
 		}
 	}
 
-	delete(s.projects, p.GetUid())
+	delete(s.projects, p.GetId())
 
 	return &projectv1.DeleteProjectResponse{}, nil
 }

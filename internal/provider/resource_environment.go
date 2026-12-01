@@ -56,7 +56,7 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. It never changes, including when the environment is renamed.",
+				MarkdownDescription: "The environment's ID, such as `env-01je3n6r1k8w`. It never changes, including when the environment is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -79,7 +79,7 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"project_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The uid of the project this environment belongs to, such as `admiral_project.example.id`. Changing it replaces the environment.",
+				MarkdownDescription: "The ID of the project this environment belongs to, such as `admiral_project.example.id`. Changing it replaces the environment.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -302,11 +302,11 @@ func (r *environmentResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetEnvironment().GetUid())...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetEnvironment().GetId())...)
 }
 
 func mapEnvironmentToState(ctx context.Context, env *environmentv1.Environment, model *environmentResourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(env.GetUid())
+	model.ID = types.StringValue(env.GetId())
 	model.ProjectID = types.StringValue(env.GetProjectId())
 	model.ResourceName = types.StringValue(env.GetResourceName())
 	model.Name = types.StringValue(env.GetName())

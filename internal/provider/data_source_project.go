@@ -46,7 +46,7 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.",
+				MarkdownDescription: "The project's ID, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.",
 			},
 			"name": schema.StringAttribute{
 				Optional:            true,
@@ -117,7 +117,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 	project := result.GetProject()
 
-	config.ID = types.StringValue(project.GetUid())
+	config.ID = types.StringValue(project.GetId())
 	config.ResourceName = types.StringValue(project.GetResourceName())
 	config.Name = types.StringValue(project.GetName())
 	config.DisplayName = flattenString(project.GetDisplayName(), types.StringNull())
