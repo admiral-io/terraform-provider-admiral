@@ -54,7 +54,7 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The project's uid, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.",
+				MarkdownDescription: "The project's ID, such as `prj-01jd8x4q2m7a`. It never changes, including when the project is renamed.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -291,11 +291,11 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetProject().GetUid())...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), result.GetProject().GetId())...)
 }
 
 func mapProjectToState(ctx context.Context, project *projectv1.Project, model *projectResourceModel, diags *diag.Diagnostics) {
-	model.ID = types.StringValue(project.GetUid())
+	model.ID = types.StringValue(project.GetId())
 	model.ResourceName = types.StringValue(project.GetResourceName())
 	model.Name = types.StringValue(project.GetName())
 	model.Etag = types.StringValue(project.GetEtag())

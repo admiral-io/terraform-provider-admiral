@@ -42,7 +42,7 @@ func projectImportName(id string) (string, error) {
 
 		return id, nil
 	case id == "" || strings.Contains(id, "/"):
-		return "", fmt.Errorf("%q is not a project uid or name", id)
+		return "", fmt.Errorf("%q is not a project ID or name", id)
 	default:
 		return projectResourceName(id), nil
 	}
@@ -58,7 +58,7 @@ func environmentImportName(id string) (string, error) {
 
 	parts := strings.Split(id, "/")
 	if len(parts) != 4 || parts[0] != "projects" || parts[2] != "environments" || parts[1] == "" || parts[3] == "" {
-		return "", fmt.Errorf("%q is not an environment uid or name; expected env-... or projects/{project}/environments/{environment}", id)
+		return "", fmt.Errorf("%q is not an environment ID or name; expected env-... or projects/{project}/environments/{environment}", id)
 	}
 
 	return id, nil
@@ -104,7 +104,7 @@ type uidValidator struct {
 }
 
 func (v uidValidator) Description(context.Context) string {
-	return "Must be the " + v.noun + "'s uid."
+	return "Must be the " + v.noun + "'s ID."
 }
 
 func (v uidValidator) MarkdownDescription(ctx context.Context) string {
@@ -119,8 +119,8 @@ func (v uidValidator) ValidateString(_ context.Context, req validator.StringRequ
 	if !v.pattern.MatchString(req.ConfigValue.ValueString()) {
 		resp.Diagnostics.AddAttributeError(
 			req.Path,
-			"Invalid "+v.noun+" uid",
-			fmt.Sprintf("%q is not a %s uid. Pass the %s's `id`, such as admiral_%s.example.id, not its name.", req.ConfigValue.ValueString(), v.noun, v.noun, v.noun),
+			"Invalid "+v.noun+" ID",
+			fmt.Sprintf("%q is not a %s ID. Pass the %s's `id`, such as admiral_%s.example.id, not its name.", req.ConfigValue.ValueString(), v.noun, v.noun, v.noun),
 		)
 	}
 }

@@ -47,7 +47,7 @@ func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.",
+				MarkdownDescription: "The environment's ID, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.",
 			},
 			"name": schema.StringAttribute{
 				Optional:            true,
@@ -69,7 +69,7 @@ func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.",
+				MarkdownDescription: "The ID of the project the environment belongs to. Required with `name`; a name is only unique within its project.",
 			},
 			"labels": schema.MapAttribute{
 				ElementType:         types.StringType,
@@ -123,7 +123,7 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	env := result.GetEnvironment()
 
-	config.ID = types.StringValue(env.GetUid())
+	config.ID = types.StringValue(env.GetId())
 	config.ProjectID = types.StringValue(env.GetProjectId())
 	config.ResourceName = types.StringValue(env.GetResourceName())
 	config.Name = types.StringValue(env.GetName())

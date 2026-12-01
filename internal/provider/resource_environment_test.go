@@ -49,7 +49,7 @@ func TestAccEnvironmentResource_basic(t *testing.T) {
 				ResourceName:  "admiral_environment.test",
 				ImportState:   true,
 				ImportStateId: "staging",
-				ExpectError:   regexp.MustCompile(`not an environment uid or name`),
+				ExpectError:   regexp.MustCompile(`not an environment ID or name`),
 			},
 		},
 	})
@@ -179,7 +179,7 @@ resource "admiral_environment" "test" {
   name       = "staging"
 }
 `),
-				ExpectError: regexp.MustCompile(`is not a project uid`),
+				ExpectError: regexp.MustCompile(`is not a project ID`),
 			},
 		},
 	})

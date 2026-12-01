@@ -34,7 +34,7 @@ func (s *Server) environment(resourceName string) *environmentv1.Environment {
 			return e
 		}
 
-		if p := s.projectBySegment(projectSeg); p != nil && p.GetUid() == e.GetProjectId() {
+		if p := s.projectBySegment(projectSeg); p != nil && p.GetId() == e.GetProjectId() {
 			return e
 		}
 
@@ -51,7 +51,7 @@ func (s *Server) environment(resourceName string) *environmentv1.Environment {
 	}
 
 	for _, e := range s.envs {
-		if e.GetProjectId() == p.GetUid() && e.GetName() == envSeg {
+		if e.GetProjectId() == p.GetId() && e.GetName() == envSeg {
 			return e
 		}
 	}
@@ -78,12 +78,12 @@ func (a *environmentAPI) CreateEnvironment(_ context.Context, req *environmentv1
 	}
 
 	e := proto.CloneOf(req.GetEnvironment())
-	e.Uid = NewUID("env")
-	e.ProjectId = p.GetUid()
+	e.Id = NewUID("env")
+	e.ProjectId = p.GetId()
 	e.ResourceName = p.GetResourceName() + "/environments/" + e.GetName()
 	e.CreatedAt = timestamppb.Now()
 	s.touch(&e.Etag, &e.UpdatedAt)
-	s.envs[e.Uid] = e
+	s.envs[e.Id] = e
 
 	resp := &environmentv1.CreateEnvironmentResponse{Environment: proto.CloneOf(e)}
 	s.remember(req.GetRequestId(), resp)
@@ -184,7 +184,7 @@ func (a *environmentAPI) DeleteEnvironment(_ context.Context, req *environmentv1
 		return nil, err
 	}
 
-	delete(s.envs, e.GetUid())
+	delete(s.envs, e.GetId())
 
 	return &environmentv1.DeleteEnvironmentResponse{}, nil
 }

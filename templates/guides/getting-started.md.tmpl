@@ -63,7 +63,7 @@ Run `terraform plan` to review the changes, then `terraform apply`.
 
 The `name` is the last segment of the resource name, `resource_name`, as in
 `projects/billing-api/environments/dev`. Changing it renames the resource in
-place; its `id`, the uid, stays the same.
+place; its `id` stays the same.
 
 ## Read what another team manages
 
@@ -85,7 +85,7 @@ data "admiral_environment" "platform_production" {
 
 A project created in the console or with the CLI can be brought under
 Terraform with an `import` block (Terraform 1.5 and later). The `id` may be
-the project's uid, its resource name or its name:
+the project's ID, its resource name or its name:
 
 ```terraform
 import {
@@ -94,7 +94,7 @@ import {
 }
 ```
 
-Terraform stores the uid, so the project keeps its state when it is
+Terraform stores the ID, so the project keeps its state when it is
 renamed.
 
 `terraform plan` shows the import and any difference between the

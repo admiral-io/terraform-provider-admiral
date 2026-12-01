@@ -18,7 +18,7 @@ data "admiral_project" "example" {
   name = "my-project"
 }
 
-# Look up a project by uid
+# Look up a project by ID
 data "admiral_project" "by_id" {
   id = "prj-3k9x2m7qpl0a"
 }
@@ -29,7 +29,7 @@ data "admiral_project" "by_id" {
 
 ### Optional
 
-- `id` (String) The project's uid, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.
+- `id` (String) The project's ID, such as `prj-01jd8x4q2m7a`. Exactly one of `id` or `name` must be specified.
 - `name` (String) The project's name, such as `payments-api`, the last segment of its resource name. Exactly one of `id` or `name` must be specified.
 
 ### Read-Only

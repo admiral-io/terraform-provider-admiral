@@ -23,7 +23,7 @@ data "admiral_environment" "production" {
   project_id = data.admiral_project.example.id
 }
 
-# Look up an environment by uid
+# Look up an environment by ID
 data "admiral_environment" "by_id" {
   id = "env-8w2n5r1tqz4c"
 }
@@ -34,9 +34,9 @@ data "admiral_environment" "by_id" {
 
 ### Optional
 
-- `id` (String) The environment's uid, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.
+- `id` (String) The environment's ID, such as `env-01je3n6r1k8w`. Either `id`, or both `project_id` and `name`, must be specified.
 - `name` (String) The environment's name, such as `staging`, the last segment of its resource name. Requires `project_id`.
-- `project_id` (String) The uid of the project the environment belongs to. Required with `name`; a name is only unique within its project.
+- `project_id` (String) The ID of the project the environment belongs to. Required with `name`; a name is only unique within its project.
 
 ### Read-Only
 
