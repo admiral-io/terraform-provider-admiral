@@ -55,7 +55,8 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # Keep in lockstep with GOLANGCI_LINT_VERSION in tools/golangci-lint.sh.
-          version: v2.13.2
+          version: v2.15.0
+          install-mode: goinstall
       # golangci-lint's misspell linter covers Go sources; this covers the
       # Markdown docs with the same US locale.
       - name: Check spelling in Markdown
